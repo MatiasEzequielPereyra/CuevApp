@@ -309,6 +309,13 @@ try {
   await expect(pupil).toHaveURL(`${origin}/mi-rutina`);
   await pupil.mouse.click(1, 1);
   await expect(player).toHaveCount(0);
+  // Closing the player returns to the still-mounted exercise panel and keeps
+  // the workout logger and its history available.
+  await expect(preview).toBeVisible();
+  await expect(loggerPanel).toBeVisible();
+  await expect(loggerPanel.getByRole("button", {name:"Ocultar historial"})).toHaveAttribute("aria-expanded", "true");
+  await expect(loggerPanel.locator(".student-workout-history")).toBeVisible();
+  await pupil.locator("h1").click();
   await expect(preview).toHaveCount(0);
   await mention.hover();
   await expect(preview).toHaveCount(0);
