@@ -186,53 +186,30 @@ try {
   // This fixture has a single linked exercise, so the mention renders the
   // direct embedded logger rather than the multi-exercise row selector.
   const logger = preview.locator(".student-workout").first();
-  const loggerPanel = pupil.locator(".student-workout-floating-panel");
+  // A single mentioned exercise embeds its logger directly in the preview.
+  // It is intentionally visible in place: there is no secondary floating toggle.
+  const loggerPanel = preview.locator(".student-workout-embedded-panel");
   await mention.hover();
   await expect(preview).toHaveCount(0);
   await mention.focus();
   await expect(preview).toHaveCount(0);
   await expect(pupil).toHaveURL(`${origin}/mi-rutina`);
-
-  // A deliberate click opens the inline details; text-only mentions still
-  // expose workout logging even when no video is available.
   await mention.click();
   await expect(preview.locator(".my-routine-mention-heading strong")).toHaveText(exerciseName);
   await expect(preview).toHaveCSS("opacity", "1");
   await expect(preview).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(preview).toHaveCSS("z-index", "2147483000");
-  await preview.hover(); // moving from the mention to the panel must not dismiss it.
+  await preview.hover();
   await expect(preview.getByRole("status")).toHaveText("No se cuenta con video disponible.");
   await expect(preview.getByRole("link")).toHaveCount(0);
-  const rowBeforePanel = await logger.boundingBox();
-  const loggerTrigger = logger.locator("button.student-workout-toggle");
-  const panelControlId = await loggerTrigger.getAttribute("aria-controls");
-  await loggerTrigger.click();
   await expect(loggerPanel).toBeVisible();
-  expect(await loggerPanel.getAttribute("id")).toBe(panelControlId);
-  await expect(loggerPanel).toHaveCSS("position", "fixed");
-  const panelBox = await loggerPanel.boundingBox();
-  const viewport = pupil.viewportSize();
-  expect(panelBox.x).toBeGreaterThanOrEqual(0);
-  expect(panelBox.y).toBeGreaterThanOrEqual(0);
-  expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(viewport.width);
-  expect(panelBox.y + panelBox.height).toBeLessThanOrEqual(viewport.height);
-  const rowAfterPanel = await logger.boundingBox();
-  expect(rowAfterPanel.height).toBeLessThanOrEqual(rowBeforePanel.height);
+  await expect(loggerPanel).toHaveCSS("position", "static");
   await loggerPanel.getByLabel("Peso utilizado (kg)").fill("37.5");
   await loggerPanel.getByRole("button", {name:"Guardar resultado"}).click();
   await expect(loggerPanel.getByRole("status").filter({hasText:"Resultado guardado."})).toBeVisible();
   await expect(pupil.locator(".my-routine-exercise-with-summary").filter({hasText:exerciseName}).locator(".student-workout-exercise-summary")).toContainText("37,5 kg");
-  // While the floating panel is open, its trigger correctly exposes "Cerrar".
-  await expect(loggerTrigger).toHaveAttribute("aria-expanded", "true");
-  // The floating panel replaces the row action and kettlebell while open.
-  // Close it before asserting the restored row control and its KG icon.
-  await loggerPanel.getByRole("button", {name:"Cerrar registro"}).click();
-  await expect(loggerPanel).toHaveCount(0);
-  await expect(loggerTrigger).toContainText("Editar peso");
-  await expect(logger.locator("svg.student-workout-kettlebell")).toBeVisible();
-  await expect(logger.locator("svg.student-workout-kettlebell text")).toHaveText("KG");
-  await loggerTrigger.click();
-  await expect(loggerPanel).toBeVisible();
+  await expect(loggerPanel.getByRole("button", {name:"Guardar último peso"})).toBeVisible();
+  await expect(loggerPanel.locator(".student-workout-kettlebell")).toHaveCount(0);
   await expect.poll(async () => (await db.query(
     "select count(*)::int as count from public.cueva_workout_entries where student_id=$1 and exercise_id=$2",
     [studentId,exerciseId]
@@ -244,7 +221,7 @@ try {
   )).rows[0].count).toBe(2);
   const rowHeightBeforeSets = (await logger.boundingBox()).height;
   await loggerPanel.getByRole("button", {name:"Por series"}).click();
-  expect((await logger.boundingBox()).height).toBe(rowHeightBeforeSets);
+  expect((await logger.boundingBox()).height).toBeGreaterThan(rowHeightBeforeSets);
   const setRows = loggerPanel.locator(".student-workout-set");
   await setRows.nth(0).getByLabel("Repeticiones").fill("10");
   await setRows.nth(0).getByLabel("Peso (kg)").fill("40");
@@ -267,8 +244,6 @@ try {
     [studentId,exerciseId]
   )).rows[0].count).toBe(4);
   await loggerPanel.getByRole("button", {name:"Ver historial"}).click();
-  // Select the multi-set entry by its recorded reps, not by history position:
-  // the two earlier quick entries are also editable and appear in the same list.
   const setsHistoryEntry = loggerPanel.locator(".student-workout-history > ol > li").filter({hasText:"8 rep."});
   await expect(setsHistoryEntry).toHaveCount(1);
   await setsHistoryEntry.getByRole("button", {name:"Editar"}).click();
@@ -297,7 +272,6 @@ try {
   await pupil.locator("h1").click();
   await expect(preview).toHaveCount(0);
   await expect(pupil.locator(".my-routine-exercise-with-summary").filter({hasText:exerciseName}).locator(".student-workout-exercise-summary")).toBeVisible();
-  // The outside click above dismisses the floating panel; its trigger is already closed.
   await expect(loggerPanel).toHaveCount(0);
   await expect(pupil).toHaveURL(`${origin}/mi-rutina`);
 
