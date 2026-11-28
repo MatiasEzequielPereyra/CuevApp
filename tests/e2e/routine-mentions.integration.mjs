@@ -243,7 +243,8 @@ try {
     "select count(*)::int as count from public.cueva_workout_entries where student_id=$1 and exercise_id=$2",
     [studentId,exerciseId]
   )).rows[0].count).toBe(4);
-  await loggerPanel.getByRole("button", {name:"Ver historial"}).click();
+  await expect(loggerPanel.getByRole("button", {name:"Ocultar historial"})).toHaveAttribute("aria-expanded", "true");
+  await expect(loggerPanel.locator(".student-workout-history")).toBeVisible();
   const setsHistoryEntry = loggerPanel.locator(".student-workout-history > ol > li").filter({hasText:"8 rep."});
   await expect(setsHistoryEntry).toHaveCount(1);
   await setsHistoryEntry.getByRole("button", {name:"Editar"}).click();
