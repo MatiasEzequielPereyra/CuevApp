@@ -491,7 +491,7 @@ test("texto libre vincula menciones por UUID y publica la instantánea visible p
   await expect(editor.getByText("Rutina publicada.")).toBeVisible();
   await expect.poll(() => routines.operations).toEqual(["draft", "publish"]);
   await editor.getByText("Última rutina publicada").click();
-  await expect(editor.locator("pre").last()).toHaveText("Sentadilla\nRemo");
+  await expect(editor.locator(".routine-text-preview").last()).toHaveText("Sentadilla\nRemo");
 
   const learner = await browser.newContext();
   try {
