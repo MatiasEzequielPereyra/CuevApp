@@ -320,22 +320,32 @@ try {
   await mention.hover();
   await expect(preview).toHaveCount(0);
 
-  // Escape closes the player too, without restoring a neighboring preview.
+  // Escape closes only the player; the exercise panel and workout state remain.
   await mention.click();
   await preview.getByRole("button", {name:"Ver video"}).click();
   await expect(player).toBeVisible();
   await pupil.keyboard.press("Escape");
   await expect(player).toHaveCount(0);
+  await expect(preview).toBeVisible();
+  await expect(loggerPanel).toBeVisible();
+  await expect(loggerPanel.getByRole("button", {name:"Ocultar historial"})).toHaveAttribute("aria-expanded", "true");
+  await expect(loggerPanel.locator(".student-workout-history")).toBeVisible();
+  await pupil.locator("h1").click();
   await expect(preview).toHaveCount(0);
   await mention.hover();
   await expect(preview).toHaveCount(0);
 
-  // Clicking the native dialog backdrop closes the player without restoring a preview.
+  // Clicking the native dialog backdrop also closes only the player.
   await mention.click();
   await preview.getByRole("button", {name:"Ver video"}).click();
   await expect(player).toBeVisible();
   await pupil.mouse.click(5, 5);
   await expect(player).toHaveCount(0);
+  await expect(preview).toBeVisible();
+  await expect(loggerPanel).toBeVisible();
+  await expect(loggerPanel.getByRole("button", {name:"Ocultar historial"})).toHaveAttribute("aria-expanded", "true");
+  await expect(loggerPanel.locator(".student-workout-history")).toBeVisible();
+  await pupil.locator("h1").click();
   await expect(preview).toHaveCount(0);
   await mention.hover();
   await expect(preview).toHaveCount(0);
