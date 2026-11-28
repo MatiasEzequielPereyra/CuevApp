@@ -110,7 +110,7 @@ test("cerrar el video conserva el foco de Tab entre Empuje y Tirón", async ({ p
       const weightDraft = preview.getByLabel("Peso utilizado (kg)", { exact: true });
       await weightDraft.fill("37.5");
       await preview.getByRole("button", { name: "Ver video" }).click();
-      const player = page.getByRole("dialog", { name: "Press militar" });
+      const player = page.getByRole("dialog", { name: "Press militar", exact: true });
       await expect(player.getByRole("button", { name: "Cerrar" })).toBeFocused();
       // Close through the supported UI action so React and the native dialog
       // lifecycle stay synchronized; then verify focus can move to the day
