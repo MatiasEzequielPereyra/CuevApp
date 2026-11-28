@@ -283,7 +283,7 @@ try {
   // the exercise autocomplete remains reserved for typing @.
   await adminTextarea.click({position:mentionClickPoint});
   await expect(adminPreview).toBeVisible();
-  const adminPlayer = page.getByRole("dialog", {name:exerciseName});
+  const adminPlayer = page.getByRole("dialog", {name:exerciseName, exact:true});
   await expect(page.locator("dialog.my-routine-dialog").filter({has: page.getByRole("heading", {name: exerciseName, exact: true})})).toHaveCount(0);
   await adminPreview.getByRole("button", {name:"Ver video"}).click();
   await expect(adminPlayer).toBeVisible();
@@ -299,7 +299,7 @@ try {
     await route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({message:"Video temporalmente no disponible."})});
   });
   await preview.getByRole("button", {name:"Ver video"}).click();
-  const player = pupil.getByRole("dialog", {name:exerciseName});
+  const player = pupil.getByRole("dialog", {name:exerciseName, exact:true});
   await expect(player).toBeVisible();
   await expect(player.getByRole("alert")).toHaveText("Video temporalmente no disponible.");
   await expect(player.getByRole("button", {name:"Reintentar"})).toBeVisible();
