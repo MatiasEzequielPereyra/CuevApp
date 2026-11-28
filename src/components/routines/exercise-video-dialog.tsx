@@ -71,10 +71,9 @@ export function ExerciseVideoDialog({ exerciseId, exerciseName, open, onClose }:
     if (closing.current) return;
     closing.current = true;
     request.current?.abort();
-    const element = dialog.current;
-    if (element?.open) element.close();
-    // Unmount the native dialog in the same interaction that closes it.
-    // This avoids leaving a closed <dialog> in the DOM while focus is restored.
+    // Let React remove the modal from the DOM as one synchronous state change.
+    // Calling HTMLDialogElement.close() first queues a native close event while
+    // the component is still mounted, which can race the controlled unmount.
     flushSync(() => onClose());
   }
 
