@@ -205,6 +205,9 @@ async function layoutAndPlayback(browserType, learner) {
           await row.hover();
           await expect(page.getByRole("dialog", { name: "Ejercicio: Press militar" })).toHaveCount(1);
           await expect.poll(() => page.evaluate(() => scrollY)).toBe(y);
+          // Dismiss the restored exercise preview before navigating to another day.
+          await page.mouse.click(5, 5);
+          await expect(exercisePreview).toHaveCount(0);
           await expect(day.getByRole("button", { name: "Empuje" })).toHaveAttribute("aria-pressed", "true");
           if (width === 390 && browserType.name() === "chromium") {
             await day.getByRole("button", { name: "Empuje" }).focus();
