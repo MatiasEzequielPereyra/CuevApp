@@ -363,7 +363,7 @@ try {
   await expect(touchPreview.getByRole("button", { name: "Ver video" })).toBeVisible();
   // Tapping an action inside the panel must not be treated as an outside tap.
   await touchPreview.getByRole("button", { name: "Ver video" }).tap();
-  const touchPlayer = touchPage.getByRole("dialog", { name: exerciseName });
+  const touchPlayer = touchPage.getByRole("dialog", { name: exerciseName, exact: true });
   await expect(touchPlayer).toBeVisible();
   await touchPage.touchscreen.tap(5, 5);
   await expect(touchPlayer).toHaveCount(0);
