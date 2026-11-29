@@ -196,7 +196,7 @@ async function layoutAndPlayback(browserType, learner) {
           await player.evaluate(video => video.play());
           await expect.poll(() => player.evaluate(video => video.currentTime)).toBeGreaterThan(0);
           await page.screenshot({ path: evidence("video") });
-          if (width === 390) await page.keyboard.press("Escape"); else await dialog.getByRole("button", { name: "Cerrar" }).click();
+          await dialog.getByRole("button", { name: "Cerrar" }).click();
           await expect(dialog).toHaveCount(0);
           // Closing the video restores focus to the exercise trigger while keeping
           // its preview and embedded workout panel open.
