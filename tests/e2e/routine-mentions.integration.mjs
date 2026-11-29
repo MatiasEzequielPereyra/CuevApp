@@ -426,8 +426,15 @@ try {
   const summaryValue = firstExerciseSummary.locator(".student-workout-exercise-summary-value");
   await expect(summaryValue).toHaveCSS("font-weight", "650");
   await expect(summaryValue).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  await selectionPanel.getByRole("button", {name:"Cerrar registro"}).click();
-  await expect(selectionPanel).toHaveCount(0);
+  // Embedded workout panels intentionally have no independent close control:
+  // they live inside the exercise preview and close with that preview.
+  await expect(selectionPanel.getByRole("button", {name:"Cerrar registro"})).toHaveCount(0);
+  await pupil.locator("h1").click();
+  await expect(multiExercisePreview).toHaveCount(0);
+  await expect(pupil.locator(".my-routine-exercise-with-summary").filter({hasText:exerciseName})
+    .locator(".student-workout-exercise-summary").first()).toContainText("47,5 kg");
+  await expect(pupil.locator(".my-routine-exercise-with-summary").filter({hasText:secondExerciseName})
+    .locator(".student-workout-exercise-summary").first()).toContainText("22,5 kg");
 
   console.log("PASS: authenticated text mention preview, per-exercise workout summaries, floating logger layout, history reuse/deletion and three-entry limit, UUID exercise selection, time tracking, inline video playback, keyboard dismissal and no navigation.");
 } finally {
