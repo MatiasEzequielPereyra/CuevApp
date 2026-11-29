@@ -367,7 +367,7 @@ try {
   await expect(touchPlayer).toBeVisible();
   await touchPage.touchscreen.tap(5, 5);
   await expect(touchPlayer).toHaveCount(0);
-  await expect(touchPreview).toHaveCount(0);
+  await expect(touchPreview).toBeVisible();
   // The mention remains usable after dismissal; a second outside tap closes preview.
   await touchMention.tap();
   await expect(touchPreview).toBeVisible();
