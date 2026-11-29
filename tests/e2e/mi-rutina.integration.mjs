@@ -198,10 +198,12 @@ async function layoutAndPlayback(browserType, learner) {
           await page.screenshot({ path: evidence("video") });
           if (width === 390) await page.keyboard.press("Escape"); else await dialog.getByRole("button", { name: "Cerrar" }).click();
           await expect(dialog).toHaveCount(0);
-          await expect(exercisePreview).toHaveCount(0);
+          // Closing the video restores focus to the exercise trigger while keeping
+          // its preview and embedded workout panel open.
+          await expect(exercisePreview).toBeVisible();
           await expect(row).toBeFocused();
           await row.hover();
-          await expect(page.getByRole("dialog", { name: "Ejercicio: Press militar" })).toHaveCount(0);
+          await expect(page.getByRole("dialog", { name: "Ejercicio: Press militar" })).toHaveCount(1);
           await expect.poll(() => page.evaluate(() => scrollY)).toBe(y);
           await expect(day.getByRole("button", { name: "Empuje" })).toHaveAttribute("aria-pressed", "true");
           if (width === 390 && browserType.name() === "chromium") {
