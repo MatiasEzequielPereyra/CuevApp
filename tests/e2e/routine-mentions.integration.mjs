@@ -398,10 +398,13 @@ try {
   const {rows:[inlineExercise]} = await db.query("select id from public.cueva_exercises where name=$1", [inlineExerciseName]);
   assert.ok(inlineExercise?.id, "inline-created exercise must retain its catalog UUID");
   await pupil.reload();
-  const rowLogger = pupil.locator(".student-workout-row .student-workout").first();
-  const rowTrigger = rowLogger.getByRole("button", {name:"Registrar peso"});
-  await rowTrigger.click();
-  const selectionPanel = pupil.locator(".student-workout-floating-panel");
+  // The exercise picker is embedded in the mention preview; it has no
+  // separate floating-row trigger in the current inline-panel design.
+  const multiExerciseMention = pupil.locator(".my-routine-mention").filter({hasText: exerciseName}).first();
+  await multiExerciseMention.click();
+  const multiExercisePreview = pupil.getByRole("dialog", {name: `Ejercicio: ${exerciseName}`});
+  await expect(multiExercisePreview).toBeVisible();
+  const selectionPanel = multiExercisePreview.locator(".student-workout-embedded-panel");
   await expect(selectionPanel.getByLabel("Ejercicio")).toHaveValue(exerciseId);
   await selectionPanel.getByLabel("Ejercicio").selectOption(inlineExercise.id);
   await expect(selectionPanel.getByLabel("Ejercicio")).toHaveValue(inlineExercise.id);
