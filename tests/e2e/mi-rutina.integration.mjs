@@ -188,7 +188,7 @@ async function layoutAndPlayback(browserType, learner) {
           } else {
             await playVideo.click();
           }
-          const dialog = page.getByRole("dialog", { name: "Press militar" });
+          const dialog = page.getByRole("dialog", { name: "Press militar", exact: true });
           await expect(dialog.getByRole("button", { name: "Cerrar" })).toBeFocused();
           const player = dialog.locator("video");
           await expect(player).toHaveAttribute("src", /\/storage\/v1\/object\/sign\/cueva-exercise-videos\//);
