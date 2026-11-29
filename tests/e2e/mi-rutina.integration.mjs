@@ -144,7 +144,7 @@ async function layoutAndPlayback(browserType, learner) {
           await expect(noVideoExercise).toHaveCount(2);
           await noVideoExercise.first().click();
           const noVideoPreview = page.getByRole("dialog", { name: "Ejercicio: Sentadilla" });
-          await expect(noVideoPreview.getByRole("status")).toHaveText("Aún no se encuentra con video disponible");
+          await expect(noVideoPreview.getByText("No se cuenta con video disponible.", { exact: true })).toBeVisible();
           await page.mouse.click(5, 5);
           await expect(noVideoPreview).toHaveCount(0);
           await expect(routine.getByText("Descansá entre bloques.", { exact: false })).toBeVisible();
