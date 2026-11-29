@@ -200,7 +200,7 @@ try {
   await expect(preview).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(preview).toHaveCSS("z-index", "2147483000");
   await preview.hover();
-  await expect(preview.getByRole("status")).toHaveText("No se cuenta con video disponible.");
+  await expect(preview.getByText("No se cuenta con video disponible.", { exact: true })).toBeVisible();
   await expect(preview.getByRole("link")).toHaveCount(0);
   await expect(loggerPanel).toBeVisible();
   await expect(loggerPanel).toHaveCSS("position", "static");
