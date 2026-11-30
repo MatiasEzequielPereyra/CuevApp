@@ -5,12 +5,14 @@ import { ExerciseMention } from "@/components/routines/exercise-mention";
 import { StudentWorkoutExerciseSummary } from "@/components/routines/student-workout-exercise-summary";
 import type { RoutineMention } from "@/lib/routines/mentions";
 
-export function RoutineTextPreview({ value, mentions, studentId }: {
+export function RoutineTextPreview({ value, mentions, studentId, exerciseTrackingModes = [] }: {
   value: string;
   mentions: RoutineMention[];
   studentId?: string;
+  exerciseTrackingModes?: { id: string; tracking_mode: "weight" | "time" }[];
 }) {
   const points = value.split("");
+  const trackingModes = new Map(exerciseTrackingModes.map(exercise => [exercise.id, exercise.tracking_mode]));
   const ordered = [...mentions].sort((a,b)=>a.start-b.start);
   const parts: ReactNode[] = [];
   let cursor = 0;
@@ -21,7 +23,7 @@ export function RoutineTextPreview({ value, mentions, studentId }: {
     parts.push(
       <span className="routine-text-preview-mention" key={`${mention.exercise_id}-${mention.start}-${index}`}>
         <ExerciseMention exerciseId={mention.exercise_id} name={mention.text} description={null}
-          videoAvailability="unknown" text={mention.text} publicationId="" trackingMode="weight"
+          videoAvailability="unknown" text={mention.text} publicationId="" trackingMode={trackingModes.get(mention.exercise_id) ?? "weight"}
           {...(studentId ? { studentId } : {})} showWorkoutLogger={Boolean(studentId)} />
         {studentId && <StudentWorkoutExerciseSummary exerciseId={mention.exercise_id} exerciseName={mention.text} studentId={studentId} />}
       </span>
