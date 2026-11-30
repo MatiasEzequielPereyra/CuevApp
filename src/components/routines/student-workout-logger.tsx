@@ -468,7 +468,7 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
           {historyOpen && (
             <div className="student-workout-history">
               <h4>Historial de este ejercicio</h4>
-              {studentId && <StudentWorkoutAudit studentId={studentId} exerciseId={exerciseId} />}
+              {studentId && <StudentWorkoutAudit key={`${studentId}:${exerciseId}`} studentId={studentId} exerciseId={exerciseId} />}
               {!history?.entries.length ? <p>Todavía no hay registros.</p> : (
                 <ol>
                   {history.entries.map(entry => (
