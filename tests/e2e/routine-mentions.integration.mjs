@@ -498,6 +498,29 @@ try {
     p_target_id: null, p_mode: "quick", p_tracking_mode: "time",
     p_weight_kg: null, p_duration_seconds: 90, p_sets: [],
   }));
+  // Isolate historical admin-preview failures at each boundary: persistence,
+  // the privileged history RPC, the authenticated API route, then the UI.
+  const {rows:[persistedTimeEntry]} = await db.query(
+    "select id,tracking_mode,quick_duration_seconds from public.cueva_workout_entries where student_id=$1 and exercise_id=$2 and tracking_mode='time' order by created_at desc,id desc limit 1",
+    [studentId,exerciseId]
+  );
+  assert.ok(persistedTimeEntry?.id, "learner time entry must persist before the admin history preview");
+  assert.equal(persistedTimeEntry.tracking_mode, "time");
+  assert.equal(persistedTimeEntry.quick_duration_seconds, 90);
+  const adminHistory = await checked(admin.client.rpc("cueva_workout_history_admin", {
+    p_student_id: studentId, p_exercise_id: exerciseId, p_limit: 3, p_offset: 0,
+  }));
+  assert.ok(adminHistory.entries.some(entry => entry.id === persistedTimeEntry.id),
+    "admin history RPC must return the persisted learner time entry");
+  const apiHistory = await page.evaluate(async ({ studentId, exerciseId }) => {
+    const response = await fetch("/api/entrenamientos?" + new URLSearchParams({
+      student_id: studentId, exercise_id: exerciseId, limit: "3", offset: "0",
+    }));
+    return { status: response.status, body: await response.json() };
+  }, { studentId, exerciseId });
+  assert.equal(apiHistory.status, 200, "authenticated admin history API must return HTTP 200");
+  assert.ok(apiHistory.body.history.entries.some(entry => entry.id === persistedTimeEntry.id),
+    "authenticated admin history API must return the persisted learner time entry");
   await page.reload();
   const historicalDraftPreview = editor.locator("details.routine-preview").first();
   await historicalDraftPreview.locator("summary").click();
