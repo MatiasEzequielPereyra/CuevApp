@@ -373,6 +373,20 @@ select throws_ok($legacy_student$select public.cueva_exercise_write(
   'c7500000-0000-4000-8000-000000000099','Legacy compatibility',true,3,'Student',null,null)
   $legacy_student$,'42501',null,'a student cannot use the legacy writer');
 reset role;
+
+-- Audit history must outlive deletion of its source workout entry.
+delete from public.cueva_workout_entries
+where id='c8100000-0000-4000-8000-000000000001';
+select is((select count(*)::integer from public.cueva_workout_entries
+  where id='c8100000-0000-4000-8000-000000000001'),0,
+  'student workout entry can be deleted independently of its audit record');
+select set_config('request.jwt.claim.sub','c7100000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims',jsonb_build_object('sub','c7100000-0000-4000-8000-000000000001','role','authenticated','session_id','c7200000-0000-4000-8000-000000000001')::text,true);
+set local role authenticated;
+select is(jsonb_array_length(public.cueva_workout_admin_audit_history(
+  'c7300000-0000-4000-8000-000000000001','c7500000-0000-4000-8000-000000000001',20)),1,
+  'administrator can still inspect audit history after the source workout entry is deleted');
+reset role;
 select ok(not has_function_privilege('anon',
   'public.cueva_exercise_write(uuid,text,boolean,integer,text,text,text)','EXECUTE'),
   'anonymous cannot execute the public compatibility wrapper');
