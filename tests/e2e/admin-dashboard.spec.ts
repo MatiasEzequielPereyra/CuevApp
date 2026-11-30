@@ -101,6 +101,9 @@ for (const width of [360, 390, 1440]) {
       if (width < 681) {
         expect(await greeting.evaluate(element => element.clientHeight > parseFloat(getComputedStyle(element).lineHeight))).toBe(true);
       }
+      const gridRhythm = await page.locator(".dash-home-summary-grid, .dash-home-quick-grid, .dash-home-access").evaluateAll(elements => elements.map(element => ({ gap: getComputedStyle(element).gap, columns: getComputedStyle(element).gridTemplateColumns })));
+      expect(new Set(gridRhythm.map(grid => grid.gap)).size).toBe(1);
+      expect(new Set(gridRhythm.map(grid => grid.columns)).size).toBe(1);
       expect(await cards.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(" ").length))
         .toBe(width < 681 ? 2 : 4);
       if (width > 680) {
@@ -206,6 +209,7 @@ test("Inicio queda centrado en la navegación móvil con el logo de CUEVA", asyn
       expect(geometry.minTapWidth).toBeGreaterThanOrEqual(44);
       expect(geometry.minTapHeight).toBeGreaterThanOrEqual(44);
       expect(geometry.markWidth).toBeGreaterThan(geometry.sideIconWidth);
+      expect(geometry.markWidth).toBeGreaterThanOrEqual(40);
 
       await alerts.focus();
       await page.keyboard.press("Tab");
@@ -374,4 +378,41 @@ test("Cerrar sesión desde el menú envía un POST al flujo de acceso", async ({
   expect(signOut.method()).toBe("POST");
   expect(signOut.headers().origin).toBe(baseURL);
   await expect(page.getByText("Solicitud recibida")).toBeVisible();
+});
+
+test("Inicio administrativo muestra indicadores y accesos rápidos", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 960 });
+  const markup = renderToStaticMarkup(React.createElement(AdminDashboard, {
+    ...fixtureProps,
+    summary: { activeStudents: 12, pendingPeriods: 3, pendingReceipts: 2, withoutRoutine: 4 },
+  }));
+  await loadDashboard(page, "dark", markup);
+  const summary = page.getByRole("region", { name: "Estado del gimnasio" });
+  for (const [label, value, href] of [
+    ["Alumnos activos", "12", "/alumnos"],
+    ["Períodos con saldo", "3", "/pagos"],
+    ["Comprobantes pendientes", "2", "/pagos/comprobantes"],
+    ["Activos sin rutina", "4", "/alumnos?filtro=activos-sin-rutina"],
+  ] as const) {
+    const card = summary.getByRole("link", { name: new RegExp(label) });
+    await expect(card).toContainText(value);
+    await expect(card).toHaveAttribute("href", href);
+  }
+  const actions = page.getByRole("navigation", { name: "Acciones rápidas" });
+  for (const [name, href] of [
+    ["Nuevo alumno", "/alumnos?nuevo=1"],
+    ["Registrar pago", "/pagos"],
+    ["Asignar rutina", "/alumnos"],
+    ["Enviar comunicado", "/alertas"],
+  ] as const) {
+    await expect(actions.getByRole("link", { name: new RegExp(name) })).toHaveAttribute("href", href);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("Inicio muestra estado no disponible cuando faltan datos", async ({ page }) => {
+  await loadDashboard(page);
+  const summary = page.getByRole("region", { name: "Estado del gimnasio" });
+  await expect(summary.getByRole("link")).toHaveCount(4);
+  await expect(summary.getByText("No disponible")).toHaveCount(4);
 });
