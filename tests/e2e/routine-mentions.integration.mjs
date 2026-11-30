@@ -413,8 +413,14 @@ try {
   await expect(selectionPanel.getByLabel("Ejercicio")).toHaveValue(inlineExercise.id);
   await expect(selectionPanel.getByLabel("Duración (segundos)")).toBeVisible();
   await expect(selectionPanel.getByLabel("Peso utilizado (kg)")).toHaveCount(0);
+  await selectionPanel.getByLabel("Duración (segundos)").fill("90");
   await selectionPanel.getByLabel("Ejercicio").selectOption(secondExerciseId);
   await expect(selectionPanel.getByLabel("Peso utilizado (kg)")).toBeVisible();
+  await expect(selectionPanel.getByLabel("Peso utilizado (kg)")).toHaveValue("");
+  await selectionPanel.getByLabel("Ejercicio").selectOption(inlineExercise.id);
+  await expect(selectionPanel.getByLabel("Duración (segundos)")).toHaveValue("");
+  await selectionPanel.getByLabel("Ejercicio").selectOption(secondExerciseId);
+  await expect(selectionPanel.getByLabel("Peso utilizado (kg)")).toHaveValue("");
   await selectionPanel.getByLabel("Peso utilizado (kg)").fill("22.5");
   await selectionPanel.getByRole("button", {name:"Guardar resultado"}).click();
   await expect(selectionPanel.getByRole("status").filter({hasText:"Resultado guardado."})).toBeVisible();
