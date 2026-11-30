@@ -11,7 +11,8 @@ export function RoutineTextPreview({ value, mentions, studentId, exerciseTrackin
   studentId?: string;
   exerciseTrackingModes?: { id: string; tracking_mode: "weight" | "time" }[];
 }) {
-  const points = value.split("");
+  // Mention offsets are Unicode code points, not UTF-16 code units.
+  const points = Array.from(value);
   const trackingModes = new Map(exerciseTrackingModes.map(exercise => [exercise.id, exercise.tracking_mode]));
   const ordered = [...mentions].sort((a,b)=>a.start-b.start);
   const parts: ReactNode[] = [];
