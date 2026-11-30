@@ -72,6 +72,7 @@ try {
   await adminTextarea.fill("");
   await adminTextarea.fill(exerciseName);
   await expect(page.getByRole("listbox", {name:"Ejercicios sugeridos"})).toHaveCount(0);
+  await db.query("update public.cueva_exercises set tracking_mode='time' where id=$1", [exerciseId]);
   await adminTextarea.fill(`🙂 @${exerciseName}`);
   await expect(page.getByRole("listbox", {name:"Ejercicios sugeridos"}).getByRole("option", {name:exerciseName, exact:true})).toBeVisible();
   await page.getByRole("listbox", {name:"Ejercicios sugeridos"}).getByRole("option", {name:exerciseName, exact:true}).click();
@@ -79,13 +80,11 @@ try {
   const highlightedMention = editor.locator(".routine-text-mention-highlight");
   await expect(highlightedMention).toHaveText(exerciseName);
   // The admin's text-routine preview must honor the catalog's time tracking mode.
-  await adminTextarea.fill(`🙂 @${inlineExerciseName}`);
-  await expect(page.getByRole("listbox", {name:"Ejercicios sugeridos"}).getByRole("option", {name:inlineExerciseName, exact:true})).toBeVisible();
-  await page.getByRole("listbox", {name:"Ejercicios sugeridos"}).getByRole("option", {name:inlineExerciseName, exact:true}).click();
   const draftPreview = editor.locator("details.routine-preview").first();
   await draftPreview.locator("summary").click();
-  await draftPreview.locator(".my-routine-mention").filter({hasText:inlineExerciseName}).click();
-  const timeDraftPreview = page.getByRole("dialog", {name:`Ejercicio: ${inlineExerciseName}`});
+  await expect(draftPreview.locator(".my-routine-mention").filter({hasText:exerciseName})).toBeVisible();
+  await draftPreview.locator(".my-routine-mention").filter({hasText:exerciseName}).click();
+  const timeDraftPreview = page.getByRole("dialog", {name:`Ejercicio: ${exerciseName}`});
   await expect(timeDraftPreview.getByLabel("Duración (segundos)")).toBeVisible();
   await expect(timeDraftPreview.getByLabel("Peso utilizado (kg)")).toHaveCount(0);
   await page.locator("h1").click();
