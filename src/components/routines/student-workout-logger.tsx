@@ -166,11 +166,10 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
   // eagerly downloading the full editable history for every exercise.
   useEffect(() => {
     let cancelled = false;
-    const version = readVersion.current;
     void (async () => {
       try {
         const next = await requestWorkoutSummary(exerciseId, false, studentId);
-        if (cancelled || version !== readVersion.current) return;
+        if (cancelled) return;
         setSummaryState({ exerciseId, entry: next.entries?.[0] ?? null });
         seedInputs(next);
       } catch {
@@ -179,8 +178,10 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
     })();
   
 
-  return () => { cancelled = true; advanceReadVersion(); };
-  }, [exerciseId, publicationId, studentId, seedInputs, advanceReadVersion]);
+    // The summary request must not invalidate the independent full-history
+    // request when React replays effects in Strict Mode.
+    return () => { cancelled = true; };
+  }, [exerciseId, publicationId, studentId, seedInputs]);
 
   async function save(modeOverride?: "quick" | "sets", quickValueOverride?: number) {
     if (busy.current) return;
