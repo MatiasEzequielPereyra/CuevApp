@@ -7,7 +7,7 @@
       "nodeGypDependencies": false
     }
   },
-  "postCreateCommand": "npm install --global npm@10.9.2 && npm ci",
+  "postCreateCommand": "npm ci",
   "postStartCommand": "nohup npx next dev --hostname 0.0.0.0 > /tmp/cuevapp-preview.log 2>&1 &",
   "forwardPorts": [3000],
   "portsAttributes": {
