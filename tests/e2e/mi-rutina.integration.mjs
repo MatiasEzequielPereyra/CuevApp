@@ -202,7 +202,9 @@ async function layoutAndPlayback(browserType, learner) {
           // its preview and embedded workout panel open.
           await expect(exercisePreview).toBeVisible();
           await expect(row).toBeFocused();
-          await row.hover();
+          // The restored preview intentionally overlays the trigger, so hovering
+          // the trigger would hit the panel itself instead of exercising a new state.
+          await expect(row).toHaveAttribute("aria-expanded", "true");
           await expect(page.getByRole("dialog", { name: "Ejercicio: Press militar" })).toHaveCount(1);
           await expect.poll(() => page.evaluate(() => scrollY)).toBe(y);
           // Dismiss the restored exercise preview before navigating to another day.
