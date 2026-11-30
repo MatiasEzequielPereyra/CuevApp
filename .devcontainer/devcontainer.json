@@ -1,0 +1,26 @@
+{
+  "name": "CuevApp preview",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "22.14.0",
+      "nodeGypDependencies": false
+    }
+  },
+  "postCreateCommand": "npm install --global npm@10.9.2 && npm ci",
+  "postStartCommand": "bash -lc 'if ! curl --silent --fail http://127.0.0.1:3000/ >/dev/null; then nohup npm run dev -- --hostname 0.0.0.0 > /tmp/cuevapp-preview.log 2>&1 & fi'",
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": {
+      "label": "CuevApp preview",
+      "onAutoForward": "openBrowser"
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "terminal.integrated.defaultProfile.linux": "bash"
+      }
+    }
+  }
+}
