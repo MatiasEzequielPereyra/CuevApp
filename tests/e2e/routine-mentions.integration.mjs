@@ -102,6 +102,8 @@ try {
   await expect(timeDraftPreview.getByText("Como administrador podés consultar el historial y editar registros existentes.", {exact:true})).toBeVisible();
   await expect(timeDraftPreview.getByLabel("Peso utilizado (kg)")).toHaveCount(0);
   await expect(timeDraftPreview.getByLabel("Duración (segundos)")).toHaveCount(0);
+  // Keep the learner workout fixture weight-based after the admin time-mode preview.
+  await db.query("update public.cueva_exercises set tracking_mode='weight' where id=$1", [exerciseId]);
   await page.mouse.click(1, 1);
   await expect(timeDraftPreview).toHaveCount(0);
   await adminTextarea.fill(`🙂 @${exerciseName}`);
