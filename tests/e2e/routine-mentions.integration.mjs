@@ -82,9 +82,10 @@ try {
   await adminTextarea.fill(`🙂 @${inlineExerciseName}`);
   await expect(page.getByRole("listbox", {name:"Ejercicios sugeridos"}).getByRole("option", {name:inlineExerciseName, exact:true})).toBeVisible();
   await page.getByRole("listbox", {name:"Ejercicios sugeridos"}).getByRole("option", {name:inlineExerciseName, exact:true}).click();
-  await editor.getByText("Vista previa del borrador", {exact:true}).click();
+  const draftPreview = editor.locator("details.routine-preview").filter({has: editor.getByText("Vista previa del borrador", {exact:true})});
+  await draftPreview.locator("summary").click();
+  await draftPreview.locator(".my-routine-mention").filter({hasText:inlineExerciseName}).click();
   const timeDraftPreview = page.getByRole("dialog", {name:`Ejercicio: ${inlineExerciseName}`});
-  await timeDraftPreview.getByRole("button", {name:inlineExerciseName, exact:true}).click();
   await expect(timeDraftPreview.getByLabel("Duración (segundos)")).toBeVisible();
   await expect(timeDraftPreview.getByLabel("Peso utilizado (kg)")).toHaveCount(0);
   await page.locator("h1").click();
@@ -479,9 +480,10 @@ try {
     p_weight_kg: null, p_duration_seconds: 90, p_sets: [],
   }));
   await page.reload();
-  await editor.getByText("Vista previa del borrador", {exact:true}).click();
+  const historicalDraftPreview = editor.locator("details.routine-preview").filter({has: editor.getByText("Vista previa del borrador", {exact:true})});
+  await historicalDraftPreview.locator("summary").click();
+  await historicalDraftPreview.locator(".my-routine-mention").filter({hasText:exerciseName}).click();
   const adminHistoricalPreview = page.getByRole("dialog", {name:`Ejercicio: ${exerciseName}`});
-  await adminHistoricalPreview.getByRole("button", {name:exerciseName, exact:true}).click();
   const adminHistoricalLogger = adminHistoricalPreview.locator(".student-workout-embedded-panel");
   await expect(adminHistoricalLogger.getByLabel("Duración (segundos)")).toBeVisible();
   const olderWeightEntry = adminHistoricalLogger.locator(".student-workout-history > ol > li").filter({hasText:"47,5 kg"});
