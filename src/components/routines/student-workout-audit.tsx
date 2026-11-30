@@ -33,19 +33,44 @@ export function StudentWorkoutAudit({ studentId, exerciseId }: { studentId: stri
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   useEffect(() => {
-    const controller = new AbortController();
+    let active = true;
+    let latestRequest = 0;
+    const controllers = new Set<AbortController>();
     const params = new URLSearchParams({ audit: "1", student_id: studentId, exercise_id: exerciseId, limit: "20" });
-    void fetch("/api/entrenamientos?" + params.toString(), { cache: "no-store", signal: controller.signal })
-      .then(async response => {
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.message || "No pudimos cargar la auditoría.");
-        if (!controller.signal.aborted) setItems(Array.isArray(data.audit) ? data.audit : []);
-      })
-      .catch(cause => {
-        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "No pudimos cargar la auditoría.");
-      })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
+    const load = () => {
+      const controller = new AbortController();
+      controllers.add(controller);
+      const request = ++latestRequest;
+      void fetch("/api/entrenamientos?" + params.toString(), { cache: "no-store", signal: controller.signal })
+        .then(async response => {
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.message || "No pudimos cargar la auditoría.");
+          if (active && request === latestRequest) {
+            setItems(Array.isArray(data.audit) ? data.audit : []);
+            setError("");
+          }
+        })
+        .catch(cause => {
+          if (active && request === latestRequest && !controller.signal.aborted) {
+            setError(cause instanceof Error ? cause.message : "No pudimos cargar la auditoría.");
+          }
+        })
+        .finally(() => {
+          controllers.delete(controller);
+          if (active && request === latestRequest) setLoading(false);
+        });
+    };
+    const onUpdated = (event: Event) => {
+      if ((event as CustomEvent<{ exerciseId?: string }>).detail?.exerciseId === exerciseId) load();
+    };
+    load();
+    window.addEventListener("cueva-workout-updated", onUpdated);
+    return () => {
+      active = false;
+      latestRequest++;
+      controllers.forEach(controller => controller.abort());
+      window.removeEventListener("cueva-workout-updated", onUpdated);
+    };
   }, [studentId, exerciseId]);
 
   return <section className="student-workout-audit" aria-label="Auditoría de cambios administrativos">
