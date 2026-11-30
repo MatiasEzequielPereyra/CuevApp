@@ -60,7 +60,9 @@ export async function studentFixture(extraRoute?: ExtraRoute) {
           cueva_routine_drafts: draftStudentIds.has(row.id) ? { student_id: row.id } : null,
           cueva_student_invitations: invitations.has(row.id) ? { state: invitations.get(row.id), user_id: invitedId } : null,
         })) : result;
-        return json(response, object ? (projected[0] ?? null) : projected.slice(0, Number(url.searchParams.get("limit") ?? projected.length)));
+        const limited = projected.slice(0, Number(url.searchParams.get("limit") ?? projected.length));
+        if (request.headers.prefer?.includes("count=exact")) response.setHeader("content-range", limited.length ? `0-${limited.length - 1}/${projected.length}` : `*/${projected.length}`);
+        return json(response, object ? (limited[0] ?? null) : limited);
       }
       if (path === "/cueva_students" && (request.method === "POST" || request.method === "PATCH")) {
         if (failSave) return json(response, { message: "Synthetic save failure" }, 503);

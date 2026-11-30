@@ -74,6 +74,7 @@ export async function loadStudentOverviews(client: Client, ids: string[], today:
   for (const id of ids) result.set(id, { ...unavailableOverview });
   for (let offset = 0; offset < ids.length; offset += 50) {
     const chunk = ids.slice(offset, offset + 50);
+    try {
     const summary = await client.from("cueva_students")
       .select("id,cueva_routine_publications(student_id),cueva_routine_drafts(student_id),cueva_student_invitations(state,user_id)")
       .in("id", chunk).limit(1, { referencedTable: "cueva_routine_publications" });
@@ -84,11 +85,14 @@ export async function loadStudentOverviews(client: Client, ids: string[], today:
         if (state) { state.routine = readRoutine(value); state.access = readAccess(value); }
       }
     }
+    } catch { /* A failed relation read leaves routine and access unknown. */ }
     for (let start = 0; start < chunk.length; start += 8) {
       await Promise.all(chunk.slice(start, start + 8).map(async id => {
-        const response = await client.rpc("cueva_billing_snapshot", { student: id });
-        const state = result.get(id);
-        if (state && !response.error) Object.assign(state, readQuota(response.data, today));
+        try {
+          const response = await client.rpc("cueva_billing_snapshot", { student: id });
+          const state = result.get(id);
+          if (state && !response.error) Object.assign(state, readQuota(response.data, today));
+        } catch { /* A failed read leaves the quota unknown. */ }
       }));
     }
   }

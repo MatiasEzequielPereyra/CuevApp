@@ -49,14 +49,14 @@ function OverviewChips({ overview, id }: { overview: StudentOverview; id: string
     <span data-state={overview.access}>Acceso: {accessLabels[overview.access]}</span>
   </span>;
 }
-function StudentList({ rows, q, withoutRoutine, filtered, clearSearchHref, overviews, incomplete }: { rows: Student[]; q: string; withoutRoutine: boolean; filtered: boolean; clearSearchHref: string; overviews: Map<string, StudentOverview>; incomplete: boolean }) {
+function StudentList({ rows, q, withoutRoutine, filtered, filteredExtra, clearSearchHref, backContext, overviews, incomplete }: { rows: Student[]; q: string; withoutRoutine: boolean; filtered: boolean; filteredExtra: boolean; clearSearchHref: string; backContext: string; overviews: Map<string, StudentOverview>; incomplete: boolean }) {
   const hasUnreadable = [...overviews.values()].some(value => value.quota === "unknown" || value.routine === "unknown" || value.access === "unknown");
-  if (incomplete) return <section className="students-panel students-result"><h2>Refiná la búsqueda</h2><p role="alert">Hay más de 150 alumnos que coinciden con la búsqueda inicial. Agregá un nombre o estado administrativo para aplicar los filtros sin omitir resultados.</p></section>;
-  const warning = filtered && hasUnreadable ? <p role="status">Algunos estados no están disponibles; no se consideraron coincidencias confirmadas salvo que hayas elegido No disponible.</p> : null;
+  if (incomplete) return <section className="students-panel students-result"><h2>Refiná la búsqueda</h2><p role="alert">No podemos confirmar todos los resultados de la búsqueda inicial (límite de 150 alumnos). Agregá un nombre o estado administrativo para aplicar los filtros sin omitir resultados.</p></section>;
+  const warning = hasUnreadable ? <p role="status">Algunos estados no están disponibles. Si aplicaste filtros por esos estados, las coincidencias no confirmadas se excluyen salvo que hayas elegido No disponible.</p> : null;
   if (!rows.length) return (
     <section className="students-panel students-result">
-      <h2>{q ? "No encontramos coincidencias" : withoutRoutine ? "No hay alumnos activos sin rutina" : filtered ? "No hay coincidencias con los filtros" : "Todavía no hay alumnos"}</h2>
-      <p>{q ? "Probá con otro nombre, apellido, correo o DNI." : withoutRoutine ? "Todos los alumnos activos tienen una rutina publicada, o no hay alumnos activos." : filtered ? "Probá cambiando los filtros." : "Registrá la primera ficha desde Nuevo alumno."}
+      <h2>{q ? "No encontramos coincidencias" : withoutRoutine && !filteredExtra ? "No hay alumnos activos sin rutina" : filtered ? "No hay coincidencias con los filtros" : "Todavía no hay alumnos"}</h2>
+      <p>{q ? "Probá con otro nombre, apellido, correo o DNI." : withoutRoutine && !filteredExtra ? "Todos los alumnos activos tienen una rutina publicada, o no hay alumnos activos." : filtered ? "Probá cambiando los filtros." : "Registrá la primera ficha desde Nuevo alumno."}
       {warning}</p>
       {q && <Link className="students-action" href={clearSearchHref} tabIndex={0}>Limpiar búsqueda</Link>}
     </section>
@@ -72,7 +72,7 @@ function StudentList({ rows, q, withoutRoutine, filtered, clearSearchHref, overv
       <ul className="student-list students-list" aria-labelledby="students-results">
         {rows.slice(0, 100).map(row => (
           <li key={row.id}>
-            <Link href={`/alumnos?id=${row.id}`} tabIndex={0}
+            <Link href={`/alumnos?id=${row.id}${backContext}`} tabIndex={0}
               aria-labelledby={`student-name-${row.id}`}
               aria-describedby={`student-email-${row.id} student-status-${row.id} student-overview-${row.id}`}>
               <span className="students-row-identity">
@@ -174,16 +174,20 @@ export default async function Students({ searchParams }: { searchParams: Promise
   const isNew = !!params.nuevo;
   const isEdit = !!id && !!params.editar && !isNew;
   const isList = !id && !isNew;
-  const withoutRoutine = isList && params.filtro === "activos-sin-rutina";
+  const shortcut = params.filtro === "activos-sin-rutina";
+  const withoutRoutine = isList && shortcut;
   const filters = Object.fromEntries(filterKeys.map(key => [key, typeof params[key] === "string" && filterOptions[key].values.some(([value]) => value === params[key]) ? params[key] : ""])) as Filters;
   const stateFilter = withoutRoutine ? "active" : filters.estado;
   const derivedFilter = isList && !!(filters.cuota || filters.rutina || filters.acceso);
   const filtered = withoutRoutine || !!stateFilter || derivedFilter;
   const studentHref = id ? `/alumnos?id=${id}` : "/alumnos";
   const applied = new URLSearchParams();
-  if (withoutRoutine) applied.set("filtro", "activos-sin-rutina");
+  if (shortcut) applied.set("filtro", "activos-sin-rutina");
   for (const key of filterKeys) if (filters[key]) applied.set(key, filters[key]);
   const clearSearchHref = applied.size ? `/alumnos?${applied}` : "/alumnos";
+  const backContext = new URLSearchParams(applied);
+  if (applied.size && q) backContext.set("q", q);
+  const backHref = backContext.size ? `/alumnos?${backContext}` : "/alumnos";
   const clearFilterHref = q ? `/alumnos?${new URLSearchParams({ q })}` : "/alumnos";
   // Bound the expensive status scan to the intended gym size. Never silently
   // filter a truncated candidate set.
@@ -191,18 +195,18 @@ export default async function Students({ searchParams }: { searchParams: Promise
   // Separate literal selects keep PostgREST's TypeScript parser accurate.
   // The anti-join filters before the limit and returns no publication rows.
   const filteredQuery = client.from("cueva_students")
-    .select("id,first_name,last_name,email,dni,joined_on,active,cueva_routine_publications(student_id)")
+    .select("id,first_name,last_name,email,dni,joined_on,active,cueva_routine_publications(student_id)", derivedFilter ? { count: "exact" } : {})
     .eq("active", true).is("cueva_routine_publications", null)
     .order("last_name").order("id").limit(limit);
   const normalQuery = client.from("cueva_students")
-    .select("id,first_name,last_name,email,dni,joined_on,active")
+    .select("id,first_name,last_name,email,dni,joined_on,active", derivedFilter ? { count: "exact" } : {})
     .order("last_name").order("id").limit(limit);
   if (isList && stateFilter) normalQuery.eq("active", stateFilter === "active");
-  const { data, error } = withoutRoutine
+  const { data, error, count } = withoutRoutine
     ? await (q ? filteredQuery.or(studentSearchFilter(q)) : filteredQuery)
-    : await (q ? (id ? normalQuery.eq("id", id) : normalQuery).or(studentSearchFilter(q)) : id ? normalQuery.eq("id", id) : normalQuery);
+    : await (id ? normalQuery.eq("id", id) : q ? normalQuery.or(studentSearchFilter(q)) : normalQuery);
   const candidates: Student[] = data ?? [];
-  const incomplete = derivedFilter && candidates.length > 150;
+  const incomplete = derivedFilter && (count === null || count !== candidates.length || candidates.length > 150);
   const visibleCandidates = isList && !derivedFilter ? candidates.slice(0, 100) : candidates;
   const overviews = !error && !isNew && !isEdit && !incomplete
     ? await loadStudentOverviews(client, visibleCandidates.map(row => row.id), buenosAiresDate())
@@ -244,7 +248,7 @@ export default async function Students({ searchParams }: { searchParams: Promise
   } else if (id) {
     content = <section className="students-panel students-result"><h2>No se encontró la ficha</h2></section>;
   } else {
-    content = <StudentList rows={rows} q={q} withoutRoutine={withoutRoutine} filtered={filtered} clearSearchHref={clearSearchHref} overviews={overviews} incomplete={incomplete} />;
+    content = <StudentList rows={rows} q={q} withoutRoutine={withoutRoutine} filtered={filtered} filteredExtra={derivedFilter} clearSearchHref={clearSearchHref} backContext={backContext.size ? `&${backContext}` : ""} overviews={overviews} incomplete={incomplete} />;
   }
 
   return (
@@ -252,7 +256,7 @@ export default async function Students({ searchParams }: { searchParams: Promise
       logo={<BrandMark size={42} />} themePicker={<ThemePicker />} active="alumnos">
       <div className="students-page">
         {!isList && (
-          <Link className="students-back" href={isEdit && student && !error ? studentHref : "/alumnos"} tabIndex={0}>
+          <Link className="students-back" href={isEdit && student && !error ? studentHref : backHref} tabIndex={0}>
             <span aria-hidden="true">←</span> {isEdit && student && !error ? "Volver a la ficha" : "Volver a Alumnos"}
           </Link>
         )}

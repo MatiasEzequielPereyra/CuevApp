@@ -95,7 +95,7 @@ for (const width of [360, 390, 1440]) {
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await expect(page.getByRole("link", { name: "Nuevo alumno" })).toBeInViewport();
       await expect(page.getByRole("textbox", { name: "Buscar alumnos" })).toBeInViewport();
-      await expect(studentRow(page)).toHaveAccessibleDescription(new RegExp("Activo Cuota: Sin período Rutina: Sin rutina Acceso: Sin solicitud"));
+      await expect(studentRow(page)).toHaveAccessibleDescription(`${longEmail} Activo Cuota: Sin período Rutina: Sin rutina Acceso: Sin solicitud`);
       await expect(page.getByRole("link", { name: "Prueba, Bruno" })).toHaveAccessibleDescription("bruno@example.test Inactivo Cuota: Sin período Rutina: Sin rutina Acceso: Sin solicitud");
       await expect(studentRow(page).locator("a, button")).toHaveCount(0);
       await noOverflow(page);
@@ -665,7 +665,8 @@ test("Inicio abre Alumnos filtrados por activos sin publicación y conserva la b
 
 
 test("UX-002 combina estado, cuota, rutina y acceso con datos reales del contrato de lectura", async ({ page }) => {
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const dateParts = new Intl.DateTimeFormat("en", { timeZone: "America/Argentina/Buenos_Aires", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const today = ["year", "month", "day"].map(type => dateParts.find(part => part.type === type)?.value).join("-");
   const month = today.slice(0, 7) + "-01";
   fixture.draftStudentIds.add(longId);
   fixture.publishedStudentIds.add(shortId);
