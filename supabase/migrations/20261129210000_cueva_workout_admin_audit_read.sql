@@ -27,8 +27,7 @@ begin
   from (
     select audit.*
     from public.cueva_workout_admin_audit audit
-    join public.cueva_workout_entries entry on entry.id=audit.entry_id
-    where audit.student_id=p_student_id and entry.exercise_id=p_exercise_id
+    where audit.student_id=p_student_id and audit.exercise_id=p_exercise_id
     order by audit.created_at desc,audit.id desc
     limit p_limit
   ) a
