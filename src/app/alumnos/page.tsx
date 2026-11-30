@@ -26,12 +26,13 @@ function StudentStatus({ active, id }: { active: boolean; id?: string }) {
   return <span className="students-status" id={id} data-active={active}>{active ? "Activo" : "Inactivo"}</span>;
 }
 
-function StudentList({ rows, q }: { rows: Student[]; q: string }) {
+function StudentList({ rows, q, withoutRoutine }: { rows: Student[]; q: string; withoutRoutine: boolean }) {
+  const clearSearchHref = withoutRoutine ? "/alumnos?filtro=activos-sin-rutina" : "/alumnos";
   if (!rows.length) return (
     <section className="students-panel students-result">
-      <h2>{q ? "No encontramos coincidencias" : "Todavía no hay alumnos"}</h2>
-      <p>{q ? "Probá con otro nombre, apellido, correo o DNI." : "Registrá la primera ficha desde Nuevo alumno."}</p>
-      {q && <Link className="students-action" href="/alumnos" tabIndex={0}>Limpiar búsqueda</Link>}
+      <h2>{q ? "No encontramos coincidencias" : withoutRoutine ? "No hay alumnos activos sin rutina" : "Todavía no hay alumnos"}</h2>
+      <p>{q ? "Probá con otro nombre, apellido, correo o DNI." : withoutRoutine ? "Todos los alumnos activos tienen una rutina publicada, o no hay alumnos activos." : "Registrá la primera ficha desde Nuevo alumno."}</p>
+      {q && <Link className="students-action" href={clearSearchHref} tabIndex={0}>Limpiar búsqueda</Link>}
     </section>
   );
 
@@ -39,7 +40,7 @@ function StudentList({ rows, q }: { rows: Student[]; q: string }) {
     <>
       <div className="students-list-heading">
         <h2 id="students-results">{q ? "Resultados de búsqueda" : "Fichas administrativas"}</h2>
-        {q && <Link className="students-action" href="/alumnos" tabIndex={0}>Limpiar búsqueda</Link>}
+        {q && <Link className="students-action" href={clearSearchHref} tabIndex={0}>Limpiar búsqueda</Link>}
       </div>
       <ul className="student-list students-list" aria-labelledby="students-results">
         {rows.slice(0, 100).map(row => (
@@ -135,12 +136,22 @@ export default async function Students({ searchParams }: { searchParams: Promise
   const isNew = !!params.nuevo;
   const isEdit = !!id && !!params.editar && !isNew;
   const isList = !id && !isNew;
+  const withoutRoutine = isList && params.filtro === "activos-sin-rutina";
   const studentHref = id ? `/alumnos?id=${id}` : "/alumnos";
-  let query = client.from("cueva_students").select("id,first_name,last_name,email,dni,joined_on,active").order("last_name").order("id").limit(101);
-  if (id) query = query.eq("id", id);
-  if (q) query = query.or(studentSearchFilter(q));
-  const { data, error } = await query;
-  const rows = (data ?? []) as Student[];
+  const clearFilterHref = q ? `/alumnos?${new URLSearchParams({ q })}` : "/alumnos";
+  // Separate literal selects keep PostgREST's TypeScript parser accurate.
+  // The anti-join filters before the limit and returns no publication rows.
+  const filteredQuery = client.from("cueva_students")
+    .select("id,first_name,last_name,email,dni,joined_on,active,cueva_routine_publications(student_id)")
+    .eq("active", true).is("cueva_routine_publications", null)
+    .order("last_name").order("id").limit(101);
+  const normalQuery = client.from("cueva_students")
+    .select("id,first_name,last_name,email,dni,joined_on,active")
+    .order("last_name").order("id").limit(101);
+  const { data, error } = withoutRoutine
+    ? await (q ? filteredQuery.or(studentSearchFilter(q)) : filteredQuery)
+    : await (q ? (id ? normalQuery.eq("id", id) : normalQuery).or(studentSearchFilter(q)) : id ? normalQuery.eq("id", id) : normalQuery);
+  const rows: Student[] = data ?? [];
   const student = id ? rows[0] : undefined;
   const isProfile = !error && student && !isNew && !isEdit;
   const title = isNew ? "Nuevo alumno" : isEdit ? "Editar ficha" : isProfile ? `${student.first_name} ${student.last_name}` : "Alumnos";
@@ -150,6 +161,7 @@ export default async function Students({ searchParams }: { searchParams: Promise
     const retry = new URLSearchParams();
     if (id) retry.set("id", id);
     if (q) retry.set("q", q);
+    if (withoutRoutine) retry.set("filtro", "activos-sin-rutina");
     if (isNew) retry.set("nuevo", "1");
     if (isEdit) retry.set("editar", "1");
     content = (
@@ -176,7 +188,7 @@ export default async function Students({ searchParams }: { searchParams: Promise
   } else if (id) {
     content = <section className="students-panel students-result"><h2>No se encontró la ficha</h2></section>;
   } else {
-    content = <StudentList rows={rows} q={q} />;
+    content = <StudentList rows={rows} q={q} withoutRoutine={withoutRoutine} />;
   }
 
   return (
@@ -195,6 +207,13 @@ export default async function Students({ searchParams }: { searchParams: Promise
         {params.eliminado === "1" && !id && <p className="students-feedback" role="status">La ficha fue eliminada correctamente.</p>}
         {isList && (
           <form className="student-search students-search" action="/alumnos" method="get">
+            {withoutRoutine && <>
+              <input type="hidden" name="filtro" value="activos-sin-rutina" />
+              <div className="students-active-filter">
+                <span><strong>Activos sin rutina</strong><small>Sin una rutina publicada</small></span>
+                <Link className="students-action" href={clearFilterHref}>Quitar filtro</Link>
+              </div>
+            </>}
             <label htmlFor="students-query">Buscar alumnos</label>
             <div className="students-search-controls">
               <input id="students-query" name="q" key={q} defaultValue={q} placeholder="Nombre, apellido, correo o DNI" />

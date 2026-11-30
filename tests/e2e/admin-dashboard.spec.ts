@@ -101,6 +101,9 @@ for (const width of [360, 390, 1440]) {
       if (width < 681) {
         expect(await greeting.evaluate(element => element.clientHeight > parseFloat(getComputedStyle(element).lineHeight))).toBe(true);
       }
+      const gridRhythm = await page.locator(".dash-home-summary-grid, .dash-home-quick-grid, .dash-home-access").evaluateAll(elements => elements.map(element => ({ gap: getComputedStyle(element).gap, columns: getComputedStyle(element).gridTemplateColumns })));
+      expect(new Set(gridRhythm.map(grid => grid.gap)).size).toBe(1);
+      expect(new Set(gridRhythm.map(grid => grid.columns)).size).toBe(1);
       expect(await cards.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(" ").length))
         .toBe(width < 681 ? 2 : 4);
       if (width > 680) {
@@ -206,6 +209,7 @@ test("Inicio queda centrado en la navegación móvil con el logo de CUEVA", asyn
       expect(geometry.minTapWidth).toBeGreaterThanOrEqual(44);
       expect(geometry.minTapHeight).toBeGreaterThanOrEqual(44);
       expect(geometry.markWidth).toBeGreaterThan(geometry.sideIconWidth);
+      expect(geometry.markWidth).toBeGreaterThanOrEqual(40);
 
       await alerts.focus();
       await page.keyboard.press("Tab");
@@ -388,7 +392,7 @@ test("Inicio administrativo muestra indicadores y accesos rápidos", async ({ pa
     ["Alumnos activos", "12", "/alumnos"],
     ["Períodos con saldo", "3", "/pagos"],
     ["Comprobantes pendientes", "2", "/pagos/comprobantes"],
-    ["Activos sin rutina", "4", "/alumnos"],
+    ["Activos sin rutina", "4", "/alumnos?filtro=activos-sin-rutina"],
   ] as const) {
     const card = summary.getByRole("link", { name: new RegExp(label) });
     await expect(card).toContainText(value);

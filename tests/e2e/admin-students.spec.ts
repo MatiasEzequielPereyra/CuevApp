@@ -34,6 +34,7 @@ test.beforeEach(async ({ context }) => {
   fixture.rows.clear();
   fixture.invitations.clear();
   fixture.protectedIds.clear();
+  fixture.publishedStudentIds.clear();
   fixture.events.length = 0;
   fixture.setLoadError(false);
   fixture.setSaveError(false);
@@ -629,3 +630,33 @@ for (const interaction of ["teclado", "toque"] as const) {
     } finally { release(); }
   });
 }
+
+
+test("Inicio abre Alumnos filtrados por activos sin publicación y conserva la búsqueda", async ({ page }) => {
+  const assignedId = "55555555-5555-4555-8555-555555555555";
+  fixture.rows.set(assignedId, { id: assignedId, first_name: "Carla", last_name: "Con rutina", email: "carla@example.test", joined_on: "2026-02-13", dni: null, active: true });
+  fixture.publishedStudentIds.add(assignedId);
+  await page.setViewportSize({ width: 390, height: 820 });
+  await page.goto(`${origin}/cuenta`);
+  await page.getByRole("link", { name: /Activos sin rutina/ }).click();
+  await expect(page).toHaveURL(`${origin}/alumnos?filtro=activos-sin-rutina`);
+  await expect(page.getByText("Activos sin rutina", { exact: true })).toBeVisible();
+  await expect(studentRow(page)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Con rutina, Carla" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Prueba, Bruno" })).toHaveCount(0);
+  const search = page.getByRole("textbox", { name: "Buscar alumnos" });
+  await search.fill("Bruno");
+  await search.press("Enter");
+  await expect(page.getByRole("heading", { name: "No encontramos coincidencias" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Limpiar búsqueda" })).toHaveAttribute("href", "/alumnos?filtro=activos-sin-rutina");
+  await page.getByRole("link", { name: "Limpiar búsqueda" }).click();
+  await expect(studentRow(page)).toBeVisible();
+  fixture.publishedStudentIds.add(longId);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "No hay alumnos activos sin rutina" })).toBeVisible();
+  await page.getByRole("link", { name: "Quitar filtro" }).click();
+  await expect(studentRow(page)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Con rutina, Carla" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Prueba, Bruno" })).toBeVisible();
+  await noOverflow(page);
+});
