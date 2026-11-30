@@ -80,7 +80,13 @@ try {
   const highlightedMention = editor.locator(".routine-text-mention-highlight");
   await expect(highlightedMention).toHaveText(exerciseName);
   // The admin's text-routine preview must honor the catalog's time tracking mode.
-  const draftPreview = editor.locator("details.routine-preview").first();
+  // Wait for the linked text and its UUID offsets to be durably saved before
+  // asserting the server-hydrated admin preview. This avoids racing the 650ms
+  // autosave debounce with a preview opened from a transient editor state.
+  await expect(editor.getByText("Borrador guardado", {exact:true})).toBeVisible({ timeout: 15000 });
+  await page.reload();
+  const reloadedEditor = page.getByRole("region", {name:"Editor de rutina"});
+  const draftPreview = reloadedEditor.locator("details.routine-preview").first();
   await draftPreview.locator("summary").click();
   await expect(draftPreview.locator(".my-routine-mention").filter({hasText:exerciseName})).toBeVisible();
   await draftPreview.locator(".my-routine-mention").filter({hasText:exerciseName}).click();
