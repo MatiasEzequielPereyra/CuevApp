@@ -74,11 +74,25 @@ const deniedClient = (role: "admin" | "alumno" = "admin") => ({
       error: null,
     }),
   },
-  from: () => ({
-    select: () => ({
-      maybeSingle: async () => ({ data: { role }, error: null }),
-    }),
-  }),
+  from: (table: string) => {
+    if (table === "cueva_profiles") return {
+      select: () => ({ maybeSingle: async () => ({ data: { role }, error: null }) }),
+    };
+    if (role === "admin" && table === "cueva_students") return {
+      select: () => ({ eq: () => ({ limit: async () => ({ data: [], count: 0, error: null }) }) }),
+    };
+    if (role === "admin" && table === "cueva_payment_receipts") return {
+      select: () => ({ eq: async () => ({ count: 0, error: null }) }),
+    };
+    if (role === "admin" && table === "cueva_routine_publications") return {
+      select: () => ({ limit: async () => ({ data: [], count: 0, error: null }) }),
+    };
+    throw Error(`Unexpected fixture table: ${table}`);
+  },
+  rpc: async (name: string) => {
+    if (role === "admin" && name === "cueva_billing_snapshot") return { data: { prices: [], periods: [] }, error: null };
+    throw Error(`Unexpected fixture RPC: ${name}`);
+  },
 });
 
 function loadStudentPage(path: string, role: "admin" | "alumno" = "admin") {
