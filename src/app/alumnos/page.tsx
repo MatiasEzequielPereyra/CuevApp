@@ -285,12 +285,13 @@ export default async function Students({ searchParams }: { searchParams: Promise
           <form className="students-search students-filter-form" action="/alumnos" method="get">
             {q && <input type="hidden" name="q" value={q} />}
             <div className="students-filter-grid">
-              {filterKeys.map(key => <label key={key} htmlFor={`students-filter-${key}`}>{filterOptions[key].label}
+              {filterKeys.map(key => <div className="students-filter-field" key={key}>
+                <label htmlFor={`students-filter-${key}`}>{filterOptions[key].label}</label>
                 <select id={`students-filter-${key}`} name={key} defaultValue={withoutRoutine && key === "estado" ? "active" : withoutRoutine && key === "rutina" ? "unpublished" : filters[key]}>
                   <option value="">Todos</option>
                   {filterOptions[key].values.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
-              </label>)}
+              </div>)}
             </div>
             <div className="students-filter-actions">
               <button className="students-action students-primary" type="submit">Aplicar filtros</button>

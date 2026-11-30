@@ -332,7 +332,8 @@
 .students-active-filter small { color: var(--dash-muted); }
 
 .students-filter-grid, .students-overview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; }
-.students-filter-grid label { display: grid; gap: 6px; min-width: 0; font-size: .875rem; }
+.students-filter-field { display: grid; gap: 6px; min-width: 0; }
+.students-filter-field label { font-size: .875rem; }
 .students-filter-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .students-overview-grid > div { min-width: 0; padding: 12px; border: 1px solid var(--dash-border); border-radius: 10px; background: var(--dash-bg); }
 .students-overview-grid dt { color: var(--dash-muted); font-size: .8125rem; }
