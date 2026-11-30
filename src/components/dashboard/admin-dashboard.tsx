@@ -29,6 +29,13 @@ const navigationAreas: { id: AdminSection; href: string; name: string; descripti
   { id: "alertas", href: "/alertas", name: "Alertas", description: "Consultá avisos operativos.", icon: "bell" },
 ];
 
+export type AdminHomeSummary = {
+  activeStudents: number | null;
+  pendingPeriods: number | null;
+  pendingReceipts: number | null;
+  withoutRoutine: number | null;
+};
+
 type AdminProps = { displayName: string; email: string; role: string; logo: ReactNode; themePicker: ReactNode; accountActions?: ReactNode };
 export function AdminShell({ displayName, email, role, logo, accountActions, active = "inicio", children, }: AdminProps & { active?: "inicio" | "cuenta" | AdminSection; children: ReactNode;}) {
 
@@ -81,9 +88,46 @@ export function AdminShell({ displayName, email, role, logo, accountActions, act
 
   </div>;
 }
-export function AdminDashboard(props: AdminProps) {
+export function AdminDashboard(props: AdminProps & { summary?: AdminHomeSummary }) {
+  const metrics: { label: string; value: number | null; href: string; hint: string; icon: IconName }[] = [
+    { label: "Alumnos activos", value: props.summary?.activeStudents ?? null, href: "/alumnos", hint: "Ver alumnos", icon: "users" },
+    { label: "Períodos con saldo", value: props.summary?.pendingPeriods ?? null, href: "/pagos", hint: "Ver pagos", icon: "wallet" },
+    { label: "Comprobantes pendientes", value: props.summary?.pendingReceipts ?? null, href: "/pagos/comprobantes", hint: "Revisar", icon: "file" },
+    { label: "Activos sin rutina", value: props.summary?.withoutRoutine ?? null, href: "/alumnos", hint: "Ver alumnos", icon: "dumbbell" },
+  ];
+  const actions: { label: string; detail: string; href: string; icon: IconName }[] = [
+    { label: "Nuevo alumno", detail: "Crear ficha", href: "/alumnos?nuevo=1", icon: "users" },
+    { label: "Registrar pago", detail: "Elegir alumno", href: "/pagos", icon: "wallet" },
+    { label: "Asignar rutina", detail: "Elegir alumno", href: "/alumnos", icon: "dumbbell" },
+    { label: "Enviar comunicado", detail: "A todos los alumnos", href: "/alertas", icon: "bell" },
+  ];
   return <AdminShell {...props}>
     <h1 className="dash-home-greeting">Hola, {props.displayName}</h1>
+    <section className="dash-home-summary" aria-labelledby="dash-home-summary-title">
+      <h2 id="dash-home-summary-title">Estado del gimnasio</h2>
+      <div className="dash-home-summary-grid">
+        {metrics.map(metric => (
+          <a className="dash-home-stat" href={metric.href} key={metric.label}>
+            <span className="dash-home-stat-heading"><Icon name={metric.icon}/>{metric.label}</span>
+            <strong className="dash-home-stat-number">{metric.value === null ? "—" : metric.value}</strong>
+            <span className="dash-home-stat-hint">{metric.value === null ? "No disponible" : metric.hint}</span>
+          </a>
+        ))}
+      </div>
+    </section>
+    <section className="dash-home-quick" aria-labelledby="dash-home-quick-title">
+      <h2 id="dash-home-quick-title">Acciones rápidas</h2>
+      <nav className="dash-home-quick-grid" aria-label="Acciones rápidas">
+        {actions.map(action => (
+          <a href={action.href} className="dash-home-quick-link" key={action.label}>
+            <Icon name={action.icon}/>
+            <span><strong>{action.label}</strong><small>{action.detail}</small></span>
+            <Icon name="arrow"/>
+          </a>
+        ))}
+      </nav>
+    </section>
+    <h2 className="dash-home-sections-title">Secciones</h2>
     <nav className="dash-home-access" aria-label="Secciones de administración">
       {navigationAreas.map(area => (
         <a className="dash-home-card" href={area.href} key={area.id} tabIndex={0} aria-labelledby={`home-label-${area.id}`} aria-describedby={`home-description-${area.id}`}>

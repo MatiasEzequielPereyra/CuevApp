@@ -375,3 +375,40 @@ test("Cerrar sesión desde el menú envía un POST al flujo de acceso", async ({
   expect(signOut.headers().origin).toBe(baseURL);
   await expect(page.getByText("Solicitud recibida")).toBeVisible();
 });
+
+test("Inicio administrativo muestra indicadores y accesos rápidos", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 960 });
+  const markup = renderToStaticMarkup(React.createElement(AdminDashboard, {
+    ...fixtureProps,
+    summary: { activeStudents: 12, pendingPeriods: 3, pendingReceipts: 2, withoutRoutine: 4 },
+  }));
+  await loadDashboard(page, "dark", markup);
+  const summary = page.getByRole("region", { name: "Estado del gimnasio" });
+  for (const [label, value, href] of [
+    ["Alumnos activos", "12", "/alumnos"],
+    ["Períodos con saldo", "3", "/pagos"],
+    ["Comprobantes pendientes", "2", "/pagos/comprobantes"],
+    ["Activos sin rutina", "4", "/alumnos"],
+  ] as const) {
+    const card = summary.getByRole("link", { name: new RegExp(label) });
+    await expect(card).toContainText(value);
+    await expect(card).toHaveAttribute("href", href);
+  }
+  const actions = page.getByRole("navigation", { name: "Acciones rápidas" });
+  for (const [name, href] of [
+    ["Nuevo alumno", "/alumnos?nuevo=1"],
+    ["Registrar pago", "/pagos"],
+    ["Asignar rutina", "/alumnos"],
+    ["Enviar comunicado", "/alertas"],
+  ] as const) {
+    await expect(actions.getByRole("link", { name: new RegExp(name) })).toHaveAttribute("href", href);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("Inicio muestra estado no disponible cuando faltan datos", async ({ page }) => {
+  await loadDashboard(page);
+  const summary = page.getByRole("region", { name: "Estado del gimnasio" });
+  await expect(summary.getByRole("link")).toHaveCount(4);
+  await expect(summary.getByText("No disponible")).toHaveCount(4);
+});
