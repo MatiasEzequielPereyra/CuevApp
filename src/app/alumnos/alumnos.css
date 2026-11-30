@@ -330,3 +330,16 @@
 }
 .students-active-filter > span { display: grid; gap: 2px; min-width: 0; }
 .students-active-filter small { color: var(--dash-muted); }
+
+.students-filter-grid, .students-overview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.students-filter-field { display: grid; gap: 6px; min-width: 0; }
+.students-filter-field label { font-size: .875rem; }
+.students-filter-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.students-overview-grid > div { min-width: 0; padding: 12px; border: 1px solid var(--dash-border); border-radius: 10px; background: var(--dash-bg); }
+.students-overview-grid dt { color: var(--dash-muted); font-size: .8125rem; }
+.students-overview-grid dd { margin: 4px 0 0; font-size: .875rem; font-weight: 650; }
+.students-overview-chips { display: flex; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
+.students-overview-chips > span { font-size: .75rem; line-height: 1.4; color: var(--dash-muted); overflow-wrap: anywhere; }
+.students-overview-chips > span[data-state="overdue"] { font-weight: 750; color: var(--dash-text); }
+@media (min-width: 900px) { .students-filter-grid, .students-overview-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 360px) { .students-filter-grid { grid-template-columns: minmax(0, 1fr); } }
