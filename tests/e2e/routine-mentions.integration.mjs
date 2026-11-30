@@ -45,6 +45,12 @@ try {
   await db.query("insert into public.cueva_student_invitations(student_id,email,user_id,state,lease,requested_by) values($1,$2,$3,'sent',$4,$5)", [studentId,learner.email,learner.id,randomUUID(),admin.id]);
   await db.query("insert into public.cueva_exercises(id,name,revision,active,updated_by) values($1,$2,1,true,$3)", [exerciseId,exerciseName,admin.id]);
   await db.query("insert into public.cueva_exercises(id,name,revision,active,updated_by) values($1,$2,1,true,$3)", [secondExerciseId,secondExerciseName,admin.id]);
+  // Seed the catalog mode before the server-rendered routine page loads so
+  // its tracking-mode map reflects the same persisted catalog state as preview.
+  await db.query("update public.cueva_exercises set tracking_mode='time' where id=$1", [exerciseId]);
+  await expect.poll(async () => (await db.query(
+    "select tracking_mode from public.cueva_exercises where id=$1", [exerciseId]
+  )).rows[0]?.tracking_mode).toBe("time");
   browser = await chromium.launch();
   const context = await browser.newContext();
   await context.addCookies(admin.cookies);
@@ -72,7 +78,6 @@ try {
   await adminTextarea.fill("");
   await adminTextarea.fill(exerciseName);
   await expect(page.getByRole("listbox", {name:"Ejercicios sugeridos"})).toHaveCount(0);
-  await db.query("update public.cueva_exercises set tracking_mode='time' where id=$1", [exerciseId]);
   await adminTextarea.fill(`🙂 @${exerciseName}`);
   await expect(page.getByRole("listbox", {name:"Ejercicios sugeridos"}).getByRole("option", {name:exerciseName, exact:true})).toBeVisible();
   await page.getByRole("listbox", {name:"Ejercicios sugeridos"}).getByRole("option", {name:exerciseName, exact:true}).click();
