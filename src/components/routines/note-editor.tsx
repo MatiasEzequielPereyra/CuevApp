@@ -171,7 +171,7 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
           {(local.format ?? "blocks") === "text"
             ? <RoutineTextPreview value={local.text_content ?? ""} mentions={local.mentions ?? []} exerciseTrackingModes={exerciseTrackingModes} {...(workoutStudentId ? { studentId: workoutStudentId } : {})} />
             : <><PlanView plan={local.plan} {...(workoutStudentId ? { studentId: workoutStudentId } : {})} />{local.content && <pre>{local.content}</pre>}</>}
-          {!local.plan && !local.content && <p>Agregá ejercicios u observaciones para verlos acá.</p>}
+          {!local.plan && !local.content && !(local.format === "text" && (local.text_content ?? "").trim()) && <p>Agregá ejercicios u observaciones para verlos acá.</p>}
         </details>
         {published && <details className="routine-preview">
           <summary>Última rutina publicada</summary>
