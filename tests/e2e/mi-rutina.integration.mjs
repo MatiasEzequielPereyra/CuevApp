@@ -349,9 +349,9 @@ try {
     const timedRowMention = timedRow.first().locator(".my-routine-mention").filter({ hasText: "Plancha" }).first();
     await timedRowMention.click();
     const timedPreview = pupil.getByRole("dialog", { name: "Ejercicio: Plancha" });
-    const timedPanel = timedPreview.locator(".student-workout-embedded-panel");
-    const timedExercisePicker = timedPanel.getByLabel("Ejercicio");
+    const timedExercisePicker = timedPreview.getByLabel("Ejercicio");
     if (await timedExercisePicker.count()) await timedExercisePicker.selectOption(exercises[2].id);
+    const timedPanel = timedPreview.locator(".student-workout-embedded-panel");
     await expect(timedPanel.getByLabel("Duración (segundos)")).toBeVisible();
     await expect(timedPanel.getByLabel("Peso utilizado (kg)")).toHaveCount(0);
     await timedPanel.getByLabel("Duración (segundos)").fill("75");
