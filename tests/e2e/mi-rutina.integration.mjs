@@ -381,7 +381,6 @@ try {
     await weightedPanel.getByLabel("Peso (kg)").nth(1).fill("32");
     await weightedPanel.getByRole("button", { name: "Guardar resultado", exact: true }).click();
     await expect(weightedPanel.getByRole("status").filter({ hasText: "Resultado guardado." })).toBeVisible();
-    await weightedPanel.getByRole("button", { name: "Ver historial", exact: true }).click();
     const workoutHistory = weightedPanel.locator(".student-workout-history");
     await expect(workoutHistory.getByRole("heading", { name: "Historial de este ejercicio" })).toBeVisible();
     await expect(workoutHistory.locator("ol > li").first()).toContainText("10 rep.");
