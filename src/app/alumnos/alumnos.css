@@ -318,3 +318,15 @@
 .students-recovery summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--dash-accent); font-weight: 650; }
 .students-recovery form { margin-block-start: 12px; }
 .students-recovery .students-action { margin-block-start: 4px; }
+
+.students-active-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-block-end: 12px;
+  border-bottom: 1px solid var(--dash-border);
+}
+.students-active-filter > span { display: grid; gap: 2px; min-width: 0; }
+.students-active-filter small { color: var(--dash-muted); }

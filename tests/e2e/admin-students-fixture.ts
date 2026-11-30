@@ -27,6 +27,7 @@ export async function studentFixture(extraRoute?: ExtraRoute) {
   const rows = new Map<string, Student>();
   const invitations = new Map<string, string>();
   const protectedIds = new Set<string>();
+  const publishedStudentIds = new Set<string>();
   const events: string[] = [];
   let failLoad = false;
   let failSave = false;
@@ -44,8 +45,11 @@ export async function studentFixture(extraRoute?: ExtraRoute) {
       if (path === "/cueva_students" && request.method === "GET") {
         if (failLoad) return json(response, { message: "Synthetic load failure" }, 400);
         const pattern = url.searchParams.get("or")?.match(/first_name\.ilike\."%([^"]*)%"/)?.[1]?.toLowerCase();
+        const activeOnly = url.searchParams.get("active") === "eq.true";
+        const withoutRoutine = url.searchParams.get("cueva_routine_publications") === "is.null";
+        if (withoutRoutine && !url.searchParams.get("select")?.includes("cueva_routine_publications()")) return json(response, { message: "Missing embedded relation" }, 400);
         const result = [...rows.values()].filter(row =>
-          (!id || id === row.id) && (!pattern || [row.first_name, row.last_name, row.email, row.dni]
+          (!activeOnly || row.active) && (!withoutRoutine || !publishedStudentIds.has(row.id)) && (!id || id === row.id) && (!pattern || [row.first_name, row.last_name, row.email, row.dni]
             .some(value => value?.toLowerCase().includes(pattern))));
         return json(response, object ? (result[0] ?? null) : result);
       }
@@ -101,7 +105,7 @@ export async function studentFixture(extraRoute?: ExtraRoute) {
   });
   const endpoint = `http://127.0.0.1:${(service.address() as { port: number }).port}`;
   return {
-    rows, invitations, protectedIds, events, endpoint,
+    rows, invitations, protectedIds, publishedStudentIds, events, endpoint,
     setLoadError: (value: boolean) => { failLoad = value; },
     setSaveError: (value: boolean) => { failSave = value; },
     close: () => new Promise<void>((resolve, reject) => {

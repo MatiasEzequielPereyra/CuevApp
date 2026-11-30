@@ -93,7 +93,7 @@ export function AdminDashboard(props: AdminProps & { summary?: AdminHomeSummary 
     { label: "Alumnos activos", value: props.summary?.activeStudents ?? null, href: "/alumnos", hint: "Ver alumnos", icon: "users" },
     { label: "Períodos con saldo", value: props.summary?.pendingPeriods ?? null, href: "/pagos", hint: "Ver pagos", icon: "wallet" },
     { label: "Comprobantes pendientes", value: props.summary?.pendingReceipts ?? null, href: "/pagos/comprobantes", hint: "Revisar", icon: "file" },
-    { label: "Activos sin rutina", value: props.summary?.withoutRoutine ?? null, href: "/alumnos", hint: "Ver alumnos", icon: "dumbbell" },
+    { label: "Activos sin rutina", value: props.summary?.withoutRoutine ?? null, href: "/alumnos?filtro=activos-sin-rutina", hint: "Ver alumnos sin rutina", icon: "dumbbell" },
   ];
   const actions: { label: string; detail: string; href: string; icon: IconName }[] = [
     { label: "Nuevo alumno", detail: "Crear ficha", href: "/alumnos?nuevo=1", icon: "users" },
