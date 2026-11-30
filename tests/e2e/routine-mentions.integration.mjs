@@ -465,7 +465,34 @@ try {
   await expect(pupil.locator(".my-routine-exercise-with-summary").filter({hasText:secondExerciseName})
     .locator(".student-workout-exercise-summary").first()).toContainText("22,5 kg");
 
-  console.log("PASS: authenticated text mention preview, per-exercise workout summaries, floating logger layout, history reuse/deletion and three-entry limit, UUID exercise selection, time tracking, inline video playback, keyboard dismissal and no navigation.");
+  // Catalog mode can change after older records exist. Admins must still be
+  // able to edit those historical records using each entry's original mode.
+  await db.query("update public.cueva_exercises set tracking_mode='time' where id=$1", [exerciseId]);
+  const {rows:[latestPublication]} = await db.query(
+    "select id from public.cueva_routine_publications where student_id=$1 order by draft_revision desc limit 1",
+    [studentId]
+  );
+  assert.ok(latestPublication?.id, "published text routine must exist for historical-mode test");
+  await checked(learner.client.rpc("cueva_workout_record", {
+    p_id: randomUUID(), p_publication_id: latestPublication.id, p_exercise_id: exerciseId,
+    p_target_id: null, p_mode: "quick", p_tracking_mode: "time",
+    p_weight_kg: null, p_duration_seconds: 90, p_sets: [],
+  }));
+  await page.reload();
+  await editor.getByText("Vista previa del borrador", {exact:true}).click();
+  const adminHistoricalPreview = page.getByRole("dialog", {name:`Ejercicio: ${exerciseName}`});
+  await adminHistoricalPreview.getByRole("button", {name:exerciseName, exact:true}).click();
+  const adminHistoricalLogger = adminHistoricalPreview.locator(".student-workout-embedded-panel");
+  await expect(adminHistoricalLogger.getByLabel("Duración (segundos)")).toBeVisible();
+  const olderWeightEntry = adminHistoricalLogger.locator(".student-workout-history > ol > li").filter({hasText:"47,5 kg"});
+  await expect(olderWeightEntry.getByRole("button", {name:"Editar"})).toBeVisible();
+  await olderWeightEntry.getByRole("button", {name:"Editar"}).click();
+  await expect(adminHistoricalLogger.getByLabel("Peso utilizado (kg)")).toHaveValue("47.5");
+  await adminHistoricalLogger.getByLabel("Peso utilizado (kg)").fill("48");
+  await adminHistoricalLogger.getByRole("button", {name:"Guardar cambios"}).click();
+  await expect(adminHistoricalLogger.getByRole("status").filter({hasText:"Cambios guardados."})).toBeVisible();
+  await expect(adminHistoricalLogger.locator(".student-workout-audit")).toContainText(admin.email);
+  console.log("PASS: authenticated text mention preview, per-exercise workout summaries, floating logger layout, history reuse/deletion and three-entry limit, UUID exercise selection, time tracking, inline video playback, keyboard dismissal, historical-mode admin edits and audit.");
 } finally {
   await browser?.close();
   // Immutable synthetic publications are removed with this disposable stack.
