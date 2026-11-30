@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { requestWorkoutSummary } from "@/lib/routines/workout-summary-batch";
+import { StudentWorkoutAudit } from "@/components/routines/student-workout-audit";
 
 type WorkoutSet = { reps: string; weight: string; duration: string };
 type HistorySet = { set_number: number; reps: number | null; weight_kg: number | null; duration_seconds: number | null };
@@ -467,6 +468,7 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
           {historyOpen && (
             <div className="student-workout-history">
               <h4>Historial de este ejercicio</h4>
+              {studentId && <StudentWorkoutAudit studentId={studentId} exerciseId={exerciseId} />}
               {!history?.entries.length ? <p>Todavía no hay registros.</p> : (
                 <ol>
                   {history.entries.map(entry => (
