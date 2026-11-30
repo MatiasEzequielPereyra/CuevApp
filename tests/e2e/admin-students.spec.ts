@@ -35,6 +35,8 @@ test.beforeEach(async ({ context }) => {
   fixture.invitations.clear();
   fixture.protectedIds.clear();
   fixture.publishedStudentIds.clear();
+  fixture.draftStudentIds.clear();
+  fixture.billingSnapshots.clear();
   fixture.events.length = 0;
   fixture.setLoadError(false);
   fixture.setSaveError(false);
@@ -93,8 +95,8 @@ for (const width of [360, 390, 1440]) {
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await expect(page.getByRole("link", { name: "Nuevo alumno" })).toBeInViewport();
       await expect(page.getByRole("textbox", { name: "Buscar alumnos" })).toBeInViewport();
-      await expect(studentRow(page)).toHaveAccessibleDescription(`${longEmail} Activo`);
-      await expect(page.getByRole("link", { name: "Prueba, Bruno" })).toHaveAccessibleDescription("bruno@example.test Inactivo");
+      await expect(studentRow(page)).toHaveAccessibleDescription(new RegExp("Activo Cuota: Sin período Rutina: Sin rutina Acceso: Sin solicitud"));
+      await expect(page.getByRole("link", { name: "Prueba, Bruno" })).toHaveAccessibleDescription("bruno@example.test Inactivo Cuota: Sin período Rutina: Sin rutina Acceso: Sin solicitud");
       await expect(studentRow(page).locator("a, button")).toHaveCount(0);
       await noOverflow(page);
       await expectAccessible(page);
@@ -659,4 +661,38 @@ test("Inicio abre Alumnos filtrados por activos sin publicación y conserva la b
   await expect(page.getByRole("link", { name: "Con rutina, Carla" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Prueba, Bruno" })).toBeVisible();
   await noOverflow(page);
+});
+
+
+test("UX-002 combina estado, cuota, rutina y acceso con datos reales del contrato de lectura", async ({ page }) => {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const month = today.slice(0, 7) + "-01";
+  fixture.draftStudentIds.add(longId);
+  fixture.publishedStudentIds.add(shortId);
+  fixture.invitations.set(longId, "self_registered");
+  fixture.billingSnapshots.set(longId, { prices: [], periods: [{ month, cents: "10000", paid: "4000", due_on: "2000-01-01" }] });
+  fixture.billingSnapshots.set(shortId, { prices: [], periods: [{ month, cents: "10000", paid: "10000", due_on: today }] });
+  await page.setViewportSize({ width: 390, height: 820 });
+  await page.goto(`${origin}/alumnos`);
+  await page.getByLabel("Estado administrativo", { exact: true }).selectOption("active");
+  await page.getByLabel("Cuota del mes", { exact: true }).selectOption("overdue");
+  await page.getByLabel("Rutina", { exact: true }).selectOption("draft");
+  await page.getByLabel("Acceso a CUEVA", { exact: true }).selectOption("registered");
+  await page.getByRole("button", { name: "Aplicar filtros" }).click();
+  await expect(studentRow(page)).toContainText("Cuota: Vencida");
+  await expect(studentRow(page)).toContainText("Rutina: Borrador");
+  await expect(page.getByRole("link", { name: "Prueba, Bruno" })).toHaveCount(0);
+  await noOverflow(page);
+  await studentRow(page).click();
+  const summary = page.getByRole("region", { name: "Resumen del alumno" });
+  await expect(summary).toContainText("Vencida");
+  await expect(summary).toContainText("Saldo: $ 60");
+  await expect(summary).toContainText("Registro confirmado");
+  await expect(summary).toContainText("Borrador");
+  await noOverflow(page);
+  await page.goto(`${origin}/alumnos?cuota=paid&estado=inactive`);
+  await expect(page.getByRole("link", { name: "Prueba, Bruno" })).toContainText("Cuota: Al día");
+  await expect(studentRow(page)).toHaveCount(0);
+  await page.goto(`${origin}/alumnos?cuota=pending`);
+  await expect(page.getByRole("heading", { name: "No hay coincidencias con los filtros" })).toBeVisible();
 });

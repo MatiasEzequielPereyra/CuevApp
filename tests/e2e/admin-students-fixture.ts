@@ -28,6 +28,8 @@ export async function studentFixture(extraRoute?: ExtraRoute) {
   const invitations = new Map<string, string>();
   const protectedIds = new Set<string>();
   const publishedStudentIds = new Set<string>();
+  const draftStudentIds = new Set<string>();
+  const billingSnapshots = new Map<string, unknown>();
   const events: string[] = [];
   let failLoad = false;
   let failSave = false;
@@ -45,13 +47,20 @@ export async function studentFixture(extraRoute?: ExtraRoute) {
       if (path === "/cueva_students" && request.method === "GET") {
         if (failLoad) return json(response, { message: "Synthetic load failure" }, 400);
         const pattern = url.searchParams.get("or")?.match(/first_name\.ilike\."%([^"]*)%"/)?.[1]?.toLowerCase();
-        const activeOnly = url.searchParams.get("active") === "eq.true";
+        const activeFilter = url.searchParams.get("active");
+        const selectedIds = url.searchParams.get("id")?.startsWith("in.(") ? url.searchParams.get("id")!.slice(4, -1).split(",") : null;
+        const overview = url.searchParams.get("select")?.includes("cueva_student_invitations(state,user_id)");
         const withoutRoutine = url.searchParams.get("cueva_routine_publications") === "is.null";
         if (withoutRoutine && !url.searchParams.get("select")?.includes("cueva_routine_publications(student_id)")) return json(response, { message: "Missing embedded relation" }, 400);
         const result = [...rows.values()].filter(row =>
-          (!activeOnly || row.active) && (!withoutRoutine || !publishedStudentIds.has(row.id)) && (!id || id === row.id) && (!pattern || [row.first_name, row.last_name, row.email, row.dni]
+          (!activeFilter || row.active === (activeFilter === "eq.true")) && (!withoutRoutine || !publishedStudentIds.has(row.id)) && (selectedIds ? selectedIds.includes(row.id) : !id || id === row.id) && (!pattern || [row.first_name, row.last_name, row.email, row.dni]
             .some(value => value?.toLowerCase().includes(pattern))));
-        return json(response, object ? (result[0] ?? null) : result);
+        const projected = overview ? result.map(row => ({ id: row.id,
+          cueva_routine_publications: publishedStudentIds.has(row.id) ? [{ student_id: row.id }] : [],
+          cueva_routine_drafts: draftStudentIds.has(row.id) ? { student_id: row.id } : null,
+          cueva_student_invitations: invitations.has(row.id) ? { state: invitations.get(row.id), user_id: invitedId } : null,
+        })) : result;
+        return json(response, object ? (projected[0] ?? null) : projected.slice(0, Number(url.searchParams.get("limit") ?? projected.length)));
       }
       if (path === "/cueva_students" && (request.method === "POST" || request.method === "PATCH")) {
         if (failSave) return json(response, { message: "Synthetic save failure" }, 503);
@@ -61,7 +70,10 @@ export async function studentFixture(extraRoute?: ExtraRoute) {
         events.push(request.method === "POST" ? "insert" : "update");
         return json(response, request.method === "POST" ? { id: student.id } : [{ id: student.id }]);
       }
-      if (path === "/rpc/cueva_billing_snapshot") return json(response, { prices: [], periods: [] });
+      if (path === "/rpc/cueva_billing_snapshot") {
+        const { student } = await readJson(request);
+        return json(response, billingSnapshots.get(student) ?? { prices: [], periods: [] });
+      }
       if (["/cueva_due_schedules", "/cueva_due_date_audit", "/cueva_due_date_attempts", "/cueva_routine_templates"].includes(path)) {
         return json(response, []);
       }
@@ -105,7 +117,7 @@ export async function studentFixture(extraRoute?: ExtraRoute) {
   });
   const endpoint = `http://127.0.0.1:${(service.address() as { port: number }).port}`;
   return {
-    rows, invitations, protectedIds, publishedStudentIds, events, endpoint,
+    rows, invitations, protectedIds, publishedStudentIds, draftStudentIds, billingSnapshots, events, endpoint,
     setLoadError: (value: boolean) => { failLoad = value; },
     setSaveError: (value: boolean) => { failSave = value; },
     close: () => new Promise<void>((resolve, reject) => {
