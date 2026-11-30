@@ -5,6 +5,7 @@ begin;
 create table public.cueva_workout_admin_audit (
   id uuid primary key default gen_random_uuid(),
   entry_id uuid not null,
+  exercise_id uuid not null references public.cueva_exercises(id) on delete restrict,
   student_id uuid not null references public.cueva_students(id) on delete restrict,
   actor_user_id uuid not null references auth.users(id) on delete restrict,
   action text not null check (action = 'update'),
@@ -242,8 +243,8 @@ begin
     select jsonb_agg(to_jsonb(s) order by s.set_number) from public.cueva_workout_sets s where s.entry_id=e.id
   ),'[]'::jsonb)) into v_after from public.cueva_workout_entries e where e.id=p_id;
 
-  insert into public.cueva_workout_admin_audit(entry_id,student_id,actor_user_id,action,before_state,after_state)
-  values(p_id,p_student_id,auth.uid(),'update',v_before,v_after);
+  insert into public.cueva_workout_admin_audit(entry_id,exercise_id,student_id,actor_user_id,action,before_state,after_state)
+  values(p_id,v_entry.exercise_id,p_student_id,auth.uid(),'update',v_before,v_after);
 
   select coalesce(jsonb_agg(case when v_entry.tracking_mode='weight'
     then jsonb_build_object('reps',s.reps,'weight_kg',s.weight_kg)
