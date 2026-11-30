@@ -384,13 +384,15 @@ test("Inicio administrativo muestra indicadores y accesos rápidos", async ({ pa
   }));
   await loadDashboard(page, "dark", markup);
   const summary = page.getByRole("region", { name: "Estado del gimnasio" });
-  const labels = ["Alumnos activos", "Períodos con saldo", "Comprobantes pendientes", "Activos sin rutina"];
-  const values = ["12", "3", "2", "4"];
-  const hrefs = ["/alumnos", "/pagos", "/pagos/comprobantes", "/alumnos"];
-  for (let index = 0; index < labels.length; index++) {
-    const card = summary.getByRole("link", { name: new RegExp(labels[index]) });
-    await expect(card).toContainText(values[index]);
-    await expect(card).toHaveAttribute("href", hrefs[index]);
+  for (const [label, value, href] of [
+    ["Alumnos activos", "12", "/alumnos"],
+    ["Períodos con saldo", "3", "/pagos"],
+    ["Comprobantes pendientes", "2", "/pagos/comprobantes"],
+    ["Activos sin rutina", "4", "/alumnos"],
+  ] as const) {
+    const card = summary.getByRole("link", { name: new RegExp(label) });
+    await expect(card).toContainText(value);
+    await expect(card).toHaveAttribute("href", href);
   }
   const actions = page.getByRole("navigation", { name: "Acciones rápidas" });
   for (const [name, href] of [
