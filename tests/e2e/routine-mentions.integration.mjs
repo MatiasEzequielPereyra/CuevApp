@@ -78,6 +78,21 @@ try {
   await expect(page.getByRole("listbox", { name: "Ejercicios sugeridos" })).toHaveCount(0);
   const highlightedMention = editor.locator(".routine-text-mention-highlight");
   await expect(highlightedMention).toHaveText(exerciseName);
+  // The admin's text-routine preview must honor the catalog's time tracking mode.
+  await adminTextarea.fill(`🙂 @${inlineExerciseName}`);
+  await expect(page.getByRole("listbox", {name:"Ejercicios sugeridos"}).getByRole("option", {name:inlineExerciseName, exact:true})).toBeVisible();
+  await page.getByRole("listbox", {name:"Ejercicios sugeridos"}).getByRole("option", {name:inlineExerciseName, exact:true}).click();
+  await editor.getByText("Vista previa del borrador", {exact:true}).click();
+  const timeDraftPreview = page.getByRole("dialog", {name:`Ejercicio: ${inlineExerciseName}`});
+  await timeDraftPreview.getByRole("button", {name:inlineExerciseName, exact:true}).click();
+  await expect(timeDraftPreview.getByLabel("Duración (segundos)")).toBeVisible();
+  await expect(timeDraftPreview.getByLabel("Peso utilizado (kg)")).toHaveCount(0);
+  await page.locator("h1").click();
+  await expect(timeDraftPreview).toHaveCount(0);
+  await adminTextarea.fill(`🙂 @${exerciseName}`);
+  await expect(page.getByRole("listbox", {name:"Ejercicios sugeridos"}).getByRole("option", {name:exerciseName, exact:true})).toBeVisible();
+  await page.getByRole("listbox", {name:"Ejercicios sugeridos"}).getByRole("option", {name:exerciseName, exact:true}).click();
+  await expect(highlightedMention).toHaveText(exerciseName);
   // Highlight styling must not change inline text metrics: the textarea owns the native caret.
   await expect(highlightedMention).toHaveCSS("font-weight", "400");
   await expect(highlightedMention).toHaveCSS("padding-left", "0px");
