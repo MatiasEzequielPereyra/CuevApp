@@ -427,8 +427,8 @@ try {
   activeLogger = multiExercisePreview.locator(".student-workout-embedded-panel");
   await expect(activeLogger.getByLabel("Peso utilizado (kg)")).toHaveValue("");
   await activeLogger.getByLabel("Peso utilizado (kg)").fill("22.5");
-  await selectionPanel.getByRole("button", {name:"Guardar resultado"}).click();
-  await expect(selectionPanel.getByRole("status").filter({hasText:"Resultado guardado."})).toBeVisible();
+  await activeLogger.getByRole("button", {name:"Guardar resultado"}).click();
+  await expect(activeLogger.getByRole("status").filter({hasText:"Resultado guardado."})).toBeVisible();
   const firstExerciseSummary = pupil.locator(".my-routine-exercise-with-summary").filter({hasText:exerciseName}).locator(".student-workout-exercise-summary").first();
   const secondExerciseSummary = pupil.locator(".my-routine-exercise-with-summary").filter({hasText:secondExerciseName}).locator(".student-workout-exercise-summary").first();
   await expect(firstExerciseSummary).toContainText("47,5 kg");
