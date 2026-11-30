@@ -363,9 +363,9 @@ try {
 
     await weightedRow.locator(".my-routine-mention").filter({ hasText: "Press militar" }).first().click();
     const exercisePreview = pupil.getByRole("dialog", { name: "Ejercicio: Press militar" });
-    const weightedPanel = exercisePreview.locator(".student-workout-embedded-panel");
-    const weightedExercisePicker = weightedPanel.getByLabel("Ejercicio");
+    const weightedExercisePicker = exercisePreview.getByLabel("Ejercicio");
     if (await weightedExercisePicker.count()) await weightedExercisePicker.selectOption(press.id);
+    const weightedPanel = exercisePreview.locator(".student-workout-embedded-panel");
     await expect(weightedPanel.getByLabel("Peso utilizado (kg)")).toBeVisible();
     await weightedPanel.getByLabel("Peso utilizado (kg)").fill("32.5");
     await weightedPanel.getByRole("button", { name: "Guardar resultado" }).click();
