@@ -82,7 +82,7 @@ try {
   await adminTextarea.fill(`🙂 @${inlineExerciseName}`);
   await expect(page.getByRole("listbox", {name:"Ejercicios sugeridos"}).getByRole("option", {name:inlineExerciseName, exact:true})).toBeVisible();
   await page.getByRole("listbox", {name:"Ejercicios sugeridos"}).getByRole("option", {name:inlineExerciseName, exact:true}).click();
-  const draftPreview = editor.locator("details.routine-preview").filter({has: editor.getByText("Vista previa del borrador", {exact:true})});
+  const draftPreview = editor.locator("details.routine-preview").first();
   await draftPreview.locator("summary").click();
   await draftPreview.locator(".my-routine-mention").filter({hasText:inlineExerciseName}).click();
   const timeDraftPreview = page.getByRole("dialog", {name:`Ejercicio: ${inlineExerciseName}`});
@@ -480,7 +480,7 @@ try {
     p_weight_kg: null, p_duration_seconds: 90, p_sets: [],
   }));
   await page.reload();
-  const historicalDraftPreview = editor.locator("details.routine-preview").filter({has: editor.getByText("Vista previa del borrador", {exact:true})});
+  const historicalDraftPreview = editor.locator("details.routine-preview").first();
   await historicalDraftPreview.locator("summary").click();
   await historicalDraftPreview.locator(".my-routine-mention").filter({hasText:exerciseName}).click();
   const adminHistoricalPreview = page.getByRole("dialog", {name:`Ejercicio: ${exerciseName}`});
