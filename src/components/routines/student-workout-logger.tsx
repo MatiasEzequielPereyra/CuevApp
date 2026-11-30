@@ -114,9 +114,13 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
   const [sets, setSets] = useState<WorkoutSet[]>([{ reps: "", weight: "", duration: "" }]);
   const [historyState, setHistoryState] = useState<{ exerciseId: string; history: WorkoutHistory | null }>({ exerciseId, history: null });
   const history = historyState.exerciseId === exerciseId ? historyState.history : null;
-  const activeTrackingMode = studentId && history?.entries[0] ? history.entries[0].tracking_mode : trackingMode;
-  const [summaryState, setSummaryState] = useState<{ exerciseId: string; entry: HistoryEntry | null }>({ exerciseId, entry: null });
   const [editingEntry, setEditingEntry] = useState<HistoryEntry | null>(null);
+  // Administrators edit the historical record's own tracking mode, even when
+  // the exercise catalog mode has changed since that record was created.
+  const activeTrackingMode = studentId
+    ? (editingEntry?.tracking_mode ?? history?.entries[0]?.tracking_mode ?? trackingMode)
+    : trackingMode;
+  const [summaryState, setSummaryState] = useState<{ exerciseId: string; entry: HistoryEntry | null }>({ exerciseId, entry: null });
   const [historyOpen, setHistoryOpen] = useState(embedded);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -268,7 +272,7 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
   }
 
   function beginEdit(entry: HistoryEntry) {
-    if (entry.tracking_mode !== activeTrackingMode) return;
+    if (!studentId && entry.tracking_mode !== activeTrackingMode) return;
     setEditingEntry(entry);
     setExpanded(true);
     setMode(entry.mode);
@@ -476,10 +480,12 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
                       <time dateTime={entry.performed_at}>{new Date(entry.performed_at).toLocaleDateString("es-AR", { dateStyle: "short" })}</time>
                       <strong className="student-workout-history-value">{entrySummary(entry) || "—"}</strong>
                       <div className="student-workout-history-actions">
-                        {entry.tracking_mode === activeTrackingMode && <>
+                        {entry.tracking_mode === activeTrackingMode && (
                           <button type="button" disabled={saving} onClick={() => applyHistoryEntry(entry)}>Usar</button>
+                        )}
+                        {(studentId || entry.tracking_mode === activeTrackingMode) && (
                           <button type="button" disabled={saving} onClick={() => beginEdit(entry)}>Editar</button>
-                        </>}
+                        )}
                         {!studentId && <button type="button" className="student-workout-history-delete" disabled={saving} onClick={() => void deleteHistoryEntry(entry)}>Eliminar</button>}
                       </div>
                     </li>
