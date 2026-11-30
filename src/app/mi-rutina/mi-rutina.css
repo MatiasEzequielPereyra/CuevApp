@@ -889,3 +889,38 @@
   .student-workout-exercise-summary { margin: 2px 0 3px 8px; font-size: .74rem; }
   .student-workout-exercise-summary-value { padding: 2px 5px; }
 }
+
+
+.student-workout-audit {
+  margin-top: 1rem;
+  padding-top: .85rem;
+  border-top: 1px solid var(--dash-border, rgba(127,127,127,.24));
+}
+.student-workout-audit h4 {
+  margin: 0 0 .65rem;
+  font-size: .9rem;
+}
+.student-workout-audit ol {
+  display: grid;
+  gap: .65rem;
+  margin: 0;
+  padding-left: 1.15rem;
+}
+.student-workout-audit li {
+  padding-left: .15rem;
+  font-size: .82rem;
+}
+.student-workout-audit li > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .25rem .75rem;
+}
+.student-workout-audit time {
+  opacity: .72;
+  font-size: .76rem;
+}
+.student-workout-audit li p {
+  margin: .25rem 0 0;
+  overflow-wrap: anywhere;
+}
