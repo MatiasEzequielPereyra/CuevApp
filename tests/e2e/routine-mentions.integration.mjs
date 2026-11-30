@@ -527,7 +527,16 @@ try {
   await historicalDraftPreview.getByRole("button", {name:exerciseName, exact:true}).click();
   const adminHistoricalPreview = page.getByRole("dialog", {name:`Ejercicio: ${exerciseName}`});
   const adminHistoricalLogger = adminHistoricalPreview.locator(".student-workout-embedded-panel");
-  await expect(adminHistoricalLogger.getByLabel("Duración (segundos)")).toBeVisible();
+  const historicalTimeEntry = adminHistoricalLogger.locator(".student-workout-history > ol > li").filter({hasText:"1 min 30 s"});
+  await expect(historicalTimeEntry).toBeVisible();
+  await expect(historicalTimeEntry.getByRole("button", {name:"Editar"})).toBeVisible();
+  // Admins cannot create records: the duration editor only appears after
+  // explicitly selecting an existing historical entry.
+  await historicalTimeEntry.getByRole("button", {name:"Editar"}).click();
+  await expect(adminHistoricalLogger.getByLabel("Duración (segundos)")).toHaveValue("90");
+  await adminHistoricalLogger.getByLabel("Duración (segundos)").fill("95");
+  await adminHistoricalLogger.getByRole("button", {name:"Guardar cambios"}).click();
+  await expect(adminHistoricalLogger.getByRole("status").filter({hasText:"Cambios guardados."})).toBeVisible();
   const olderWeightEntry = adminHistoricalLogger.locator(".student-workout-history > ol > li").filter({hasText:"47,5 kg"});
   await expect(olderWeightEntry.getByRole("button", {name:"Editar"})).toBeVisible();
   await olderWeightEntry.getByRole("button", {name:"Editar"}).click();
