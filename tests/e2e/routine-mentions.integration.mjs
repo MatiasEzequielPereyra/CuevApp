@@ -194,7 +194,10 @@ try {
   const adminPreview = page.getByRole("dialog", {name:`Ejercicio: ${exerciseName}`});
   await expect(adminPreview).toHaveCount(0);
   await expect(page.getByRole("listbox", { name: "Ejercicios sugeridos" })).toHaveCount(0);
-  await expect(editor.getByText("Borrador guardado", {exact:true})).toBeVisible();
+  // This final edit restores the exact already-persisted text, so the editor
+  // correctly reports either a freshly saved draft or no pending changes.
+  // The database assertion below is the authoritative persistence check.
+  await expect(editor.getByText(/^(Borrador guardado|Sin cambios)$/)).toBeVisible();
   const {rows:[draft]} = await db.query("select revision,text_content,mentions from public.cueva_routine_text_drafts where kind='draft' and owner_id=$1", [studentId]);
   assert.equal(draft.text_content,`🙂 ${exerciseName}`);
   assert.deepEqual(draft.mentions,[{exercise_id:exerciseId,start:2,end:2+Array.from(exerciseName).length,text:exerciseName}]);
