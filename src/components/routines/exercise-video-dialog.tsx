@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { parseVideoSource, type VideoSource } from "@/lib/routines/video-source";
 
 type Playback = { state: "loading" } | { state: "ready"; source: VideoSource } | { state: "error"; message: string; url?: string };
@@ -13,6 +14,7 @@ export function ExerciseVideoDialog({ exerciseId, exerciseName, open, onClose }:
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const request = useRef<AbortController | null>(null);
+  const closing = useRef(false);
   const titleId = useId();
   const [playback, setPlayback] = useState<Playback>({ state: "loading" });
   const [retry, setRetry] = useState(0);
@@ -22,6 +24,7 @@ export function ExerciseVideoDialog({ exerciseId, exerciseName, open, onClose }:
     if (!element) return;
     if (open && !element.open) element.showModal();
     if (!open && element.open) element.close();
+    if (open) closing.current = false;
   }, [open]);
 
   useEffect(() => {
@@ -65,14 +68,19 @@ export function ExerciseVideoDialog({ exerciseId, exerciseName, open, onClose }:
   }
 
   function close() {
+    if (closing.current) return;
+    closing.current = true;
     request.current?.abort();
-    const element = dialog.current;
-    if (element?.open) {
-      // Let the native close event drive the React unmount. Calling onClose
-      // here as well can race the browser's queued close event.
-      element.close();
-      return;
-    }
+    // Let React remove the modal from the DOM as one synchronous state change.
+    // Calling HTMLDialogElement.close() first queues a native close event while
+    // the component is still mounted, which can race the controlled unmount.
+    flushSync(() => onClose());
+  }
+
+  function handleNativeClose() {
+    request.current?.abort();
+    if (closing.current) return;
+    closing.current = true;
     onClose();
   }
 
@@ -93,7 +101,7 @@ export function ExerciseVideoDialog({ exerciseId, exerciseName, open, onClose }:
           <a href={playback.source.url} target="_blank" rel="noopener noreferrer">Abrir en YouTube</a></>;
 
   return (
-    <dialog ref={dialog} className="my-routine-dialog" aria-labelledby={titleId} onClick={event => { if (event.target === event.currentTarget) close(); }} onCancel={event => { event.preventDefault(); close(); }} onClose={() => { request.current?.abort(); onClose(); }}>
+    <dialog ref={dialog} className="my-routine-dialog" aria-labelledby={titleId} onClick={event => { if (event.target === event.currentTarget) close(); }} onCancel={event => { event.preventDefault(); close(); }} onClose={handleNativeClose}>
       <header>
         <h2 id={titleId}>{exerciseName}</h2>
         <button type="button" onClick={close}>Cerrar</button>

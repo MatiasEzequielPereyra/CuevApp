@@ -77,10 +77,10 @@ for (const mode of ["weight", "time"] as const) {
         await respond(route, { saved: true });
       });
       await page.goto(origin + "/mi-rutina");
-      const logger = page.getByRole("region", { name: "Registro de Sentadilla" });
       const exerciseSummary = page.locator(".my-routine-exercise-with-summary").filter({ hasText: "Sentadilla" }).locator(".student-workout-exercise-summary");
-      await logger.getByRole("button", { name: mode === "weight" ? "Registrar peso" : "Registrar duración", exact: true }).click();
-      const panel = page.getByRole("dialog", { name: "Registro de Sentadilla" });
+      await page.getByRole("button", { name: "Sentadilla", exact: true }).click();
+      const panel = page.getByRole("region", { name: "Registro de Sentadilla" });
+      const logger = panel;
       const input = panel.getByLabel(mode === "weight" ? "Peso utilizado (kg)" : "Duración (segundos)", { exact: true });
       await input.fill("80");
       if (source === "summary-after-save" || source === "history-after-save") {

@@ -1,6 +1,5 @@
 import { StudentPlan } from "@/components/routines/student-plan";
 import { ExerciseMention } from "@/components/routines/exercise-mention";
-import { StudentWorkoutRowLogger } from "@/components/routines/student-workout-row-logger";
 import { StudentWorkoutExerciseSummary } from "@/components/routines/student-workout-exercise-summary";
 import { resolveMentionVideoAvailability } from "@/lib/routines/mention-video-availability";
 import type { ReactNode } from "react";
@@ -14,7 +13,7 @@ import "./mi-rutina.css";
 
 export const dynamic = "force-dynamic";
 
-type MentionedExercise = { id: string; name: string; description: string | null; tracking_mode: "weight" | "time"; videoAvailability: "available" | "unavailable" | "unknown" };
+type MentionedExercise = { id: string; name: string; description: string | null; tracking_mode: "weight" | "time"; video_kind?: "youtube" | "file" | null; videoAvailability: "available" | "unavailable" | "unknown" };
 type RoutineMention = { exercise_id: string; start: number; end: number; text: string };
 
 function renderRoutineText(text: string, mentions: RoutineMention[], exercisesById: Map<string, MentionedExercise>, publicationId: string) {
@@ -31,7 +30,9 @@ function renderRoutineText(text: string, mentions: RoutineMention[], exercisesBy
     );
     const content: ReactNode[] = [];
     let cursor = lineStart;
-    const lineExercises: MentionedExercise[] = [];
+    const lineExercises = lineMentions
+      .map(mention => exercisesById.get(mention.exercise_id))
+      .filter((exercise): exercise is MentionedExercise => !!exercise);
 
     lineMentions.forEach((mention, index) => {
       const exercise = exercisesById.get(mention.exercise_id);
@@ -44,12 +45,12 @@ function renderRoutineText(text: string, mentions: RoutineMention[], exercisesBy
             exerciseId={exercise.id} name={exercise.name} description={exercise.description}
             videoAvailability={exercise.videoAvailability} text={mention.text}
             publicationId={publicationId} trackingMode={exercise.tracking_mode}
+            videoKind={exercise.video_kind ?? null}
             hue={hues.get(`${mention.exercise_id}:${mention.start}:${mention.end}`) ?? 250}
-            showWorkoutLogger={false} />
+            availableExercises={lineExercises.map(({ id, name, tracking_mode }) => ({ id, name, tracking_mode }))} />
           <StudentWorkoutExerciseSummary exerciseId={exercise.id} exerciseName={exercise.name} />
         </span>
       );
-      lineExercises.push(exercise);
       cursor = mention.end;
     });
 
@@ -57,7 +58,6 @@ function renderRoutineText(text: string, mentions: RoutineMention[], exercisesBy
     lines.push(
       <div className="my-routine-text-line" key={`line-${lineIndex}`}>
         <span>{content.length ? content : "\u00a0"}</span>
-        {lineExercises.length > 0 && <StudentWorkoutRowLogger exercises={lineExercises} publicationId={publicationId} />}
       </div>
     );
     lineStart = lineEnd + 1;
@@ -70,6 +70,7 @@ type AssignedExercise = {
   name: string;
   description: string | null;
   has_video: boolean;
+  video_kind?: "youtube" | "file" | null;
 };
 
 export default async function MyRoutine() {

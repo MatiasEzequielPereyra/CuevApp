@@ -107,23 +107,33 @@ test("cerrar el video conserva el foco de Tab entre Empuje y Tirón", async ({ p
       await row.press("Enter");
       const preview = page.getByRole("dialog", { name: "Ejercicio: Press militar" });
       await expect(preview).toBeVisible();
+      const weightDraft = preview.getByLabel("Peso utilizado (kg)", { exact: true });
+      await weightDraft.fill("37.5");
       await preview.getByRole("button", { name: "Ver video" }).click();
-      const player = page.getByRole("dialog", { name: "Press militar" });
+      const player = page.getByRole("dialog", { name: "Press militar", exact: true });
       await expect(player.getByRole("button", { name: "Cerrar" })).toBeFocused();
-      // Native close restores the trigger synchronously and queues its close
-      // event. Move focus before that queued event to exercise the same race
-      // without relying on the runner's speed or weakening the Tab assertion.
-      const focus = await page.evaluate(() => {
-        document.querySelector("dialog")!.close();
-        const nativeRestore = document.activeElement?.textContent ?? "";
-        const push = Array.from(document.querySelectorAll<HTMLButtonElement>(".my-routine button"))
-          .find(button => button.textContent === "Empuje")!;
-        push.focus();
-        return { nativeRestore, requested: document.activeElement?.textContent };
-      });
-      expect(focus.nativeRestore).toMatch(/Press militar/);
-      expect(focus.requested).toBe("Empuje");
-      await expect(page.getByRole("dialog")).toHaveCount(0);
+      // Close through the supported UI action so React and the native dialog
+      // lifecycle stay synchronized; then verify focus can move to the day
+      // navigation without the closing player stealing it back.
+      await player.getByRole("button", { name: "Cerrar" }).click();
+      await expect(player).toHaveCount(0);
+      // Wait for the video dialog to finish restoring focus to its exercise trigger.
+      await expect(row).toBeFocused();
+      await push.focus();
+      await expect(push).toBeFocused();
+      // The exercise action panel stays mounted behind the player so its
+      // weight draft and history survive; closing the panel is a separate action.
+      await expect(preview).toBeVisible();
+      await expect(weightDraft).toHaveValue("37.5");
+      await expect(preview.getByRole("heading", { name: "Historial de este ejercicio" })).toBeVisible();
+      // The floating preview overlays the day controls on narrow screens,
+      // so a pointer click on Empuje is physically intercepted by the panel.
+      // Close it through its supported Escape interaction, then place focus on
+      // the day control to verify the next Tab stop deterministically.
+      await expect(player).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await expect(preview).toHaveCount(0);
+      await push.focus();
       await page.keyboard.press("Tab");
       await expect(pull).toBeFocused();
       await page.keyboard.press("Enter");

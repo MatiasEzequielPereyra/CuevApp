@@ -144,7 +144,7 @@ async function layoutAndPlayback(browserType, learner) {
           await expect(noVideoExercise).toHaveCount(2);
           await noVideoExercise.first().click();
           const noVideoPreview = page.getByRole("dialog", { name: "Ejercicio: Sentadilla" });
-          await expect(noVideoPreview.getByRole("status")).toHaveText("Aún no se encuentra con video disponible");
+          await expect(noVideoPreview.getByText("No se cuenta con video disponible.", { exact: true })).toBeVisible();
           await page.mouse.click(5, 5);
           await expect(noVideoPreview).toHaveCount(0);
           await expect(routine.getByText("Descansá entre bloques.", { exact: false })).toBeVisible();
@@ -188,7 +188,7 @@ async function layoutAndPlayback(browserType, learner) {
           } else {
             await playVideo.click();
           }
-          const dialog = page.getByRole("dialog", { name: "Press militar" });
+          const dialog = page.getByRole("dialog", { name: "Press militar", exact: true });
           await expect(dialog.getByRole("button", { name: "Cerrar" })).toBeFocused();
           const player = dialog.locator("video");
           await expect(player).toHaveAttribute("src", /\/storage\/v1\/object\/sign\/cueva-exercise-videos\//);
@@ -196,13 +196,20 @@ async function layoutAndPlayback(browserType, learner) {
           await player.evaluate(video => video.play());
           await expect.poll(() => player.evaluate(video => video.currentTime)).toBeGreaterThan(0);
           await page.screenshot({ path: evidence("video") });
-          if (width === 390) await page.keyboard.press("Escape"); else await dialog.getByRole("button", { name: "Cerrar" }).click();
+          await dialog.getByRole("button", { name: "Cerrar" }).click();
           await expect(dialog).toHaveCount(0);
-          await expect(exercisePreview).toHaveCount(0);
+          // Closing the video restores focus to the exercise trigger while keeping
+          // its preview and embedded workout panel open.
+          await expect(exercisePreview).toBeVisible();
           await expect(row).toBeFocused();
-          await row.hover();
-          await expect(page.getByRole("dialog", { name: "Ejercicio: Press militar" })).toHaveCount(0);
+          // The restored preview intentionally overlays the trigger, so hovering
+          // the trigger would hit the panel itself instead of exercising a new state.
+          await expect(row).toHaveAttribute("aria-expanded", "true");
+          await expect(page.getByRole("dialog", { name: "Ejercicio: Press militar" })).toHaveCount(1);
           await expect.poll(() => page.evaluate(() => scrollY)).toBe(y);
+          // Dismiss the restored exercise preview before navigating to another day.
+          await page.mouse.click(5, 5);
+          await expect(exercisePreview).toHaveCount(0);
           await expect(day.getByRole("button", { name: "Empuje" })).toHaveAttribute("aria-pressed", "true");
           if (width === 390 && browserType.name() === "chromium") {
             await day.getByRole("button", { name: "Empuje" }).focus();
@@ -339,20 +346,27 @@ try {
     await expect(pupil.getByRole("heading", {name:"Descripciones de ejercicios"})).toHaveCount(0);
     const weightedRow = pupil.locator(".my-routine-exercise-item").filter({ hasText: "Press militar" });
     const timedRow = pupil.locator(".my-routine-exercise-item").filter({ hasText: "Plancha" });
-    await expect(weightedRow.getByRole("button", { name: "Registrar peso" })).toHaveCount(1);
-    const timedLogger = timedRow.first();
-    await expect(timedLogger.getByRole("button", { name: "Registrar duración" })).toBeVisible();
-    await timedLogger.getByRole("button", { name: "Registrar duración" }).click();
-    const timedPanel = pupil.getByRole("dialog", { name: "Registro de Plancha" });
+    const timedRowMention = timedRow.first().locator(".my-routine-mention").filter({ hasText: "Plancha" }).first();
+    await timedRowMention.click();
+    const timedPreview = pupil.getByRole("dialog", { name: "Ejercicio: Plancha" });
+    const timedExercisePicker = timedPreview.getByLabel("Ejercicio");
+    if (await timedExercisePicker.count()) await timedExercisePicker.selectOption(exercises[2].id);
+    const timedPanel = timedPreview.locator(".student-workout-embedded-panel");
+    await expect(timedPanel.getByLabel("Duración (segundos)")).toBeVisible();
     await expect(timedPanel.getByLabel("Peso utilizado (kg)")).toHaveCount(0);
     await timedPanel.getByLabel("Duración (segundos)").fill("75");
     await timedPanel.getByRole("button", { name: "Guardar resultado" }).click();
     await expect(timedPanel.getByRole("status").filter({ hasText: "Resultado guardado." })).toBeVisible();
-    await timedPanel.getByRole("button", { name: "Cerrar registro" }).click();
-    await expect(timedPanel).toHaveCount(0);
+    await pupil.keyboard.press("Escape");
+    await expect(timedPreview).toHaveCount(0);
     await expect(timedRow.locator(".student-workout-exercise-summary-value")).toHaveText(["75 seg", "75 seg"]);
-    await weightedRow.getByRole("button", { name: "Registrar peso" }).click();
-    const weightedPanel = pupil.getByRole("dialog", { name: "Registro de Press militar" });
+
+    await weightedRow.locator(".my-routine-mention").filter({ hasText: "Press militar" }).first().click();
+    const exercisePreview = pupil.getByRole("dialog", { name: "Ejercicio: Press militar" });
+    const weightedExercisePicker = exercisePreview.getByLabel("Ejercicio");
+    if (await weightedExercisePicker.count()) await weightedExercisePicker.selectOption(press.id);
+    const weightedPanel = exercisePreview.locator(".student-workout-embedded-panel");
+    await expect(weightedPanel.getByLabel("Peso utilizado (kg)")).toBeVisible();
     await weightedPanel.getByLabel("Peso utilizado (kg)").fill("32.5");
     await weightedPanel.getByRole("button", { name: "Guardar resultado" }).click();
     await expect(weightedPanel.getByRole("status").filter({ hasText: "Resultado guardado." })).toBeVisible();
@@ -367,7 +381,6 @@ try {
     await weightedPanel.getByLabel("Peso (kg)").nth(1).fill("32");
     await weightedPanel.getByRole("button", { name: "Guardar resultado", exact: true }).click();
     await expect(weightedPanel.getByRole("status").filter({ hasText: "Resultado guardado." })).toBeVisible();
-    await weightedPanel.getByRole("button", { name: "Ver historial", exact: true }).click();
     const workoutHistory = weightedPanel.locator(".student-workout-history");
     await expect(workoutHistory.getByRole("heading", { name: "Historial de este ejercicio" })).toBeVisible();
     await expect(workoutHistory.locator("ol > li").first()).toContainText("10 rep.");
@@ -378,6 +391,8 @@ try {
     await weightedPanel.getByRole("button", { name: "Guardar cambios", exact: true }).click();
     await expect(weightedPanel.getByRole("status").filter({ hasText: "Cambios guardados." })).toBeVisible();
     await expect(workoutHistory.locator("ol > li").first()).toContainText("33 kg");
+    await pupil.keyboard.press("Escape");
+    await expect(exercisePreview).toHaveCount(0);
 
     // A valid foreign exercise UUID may return HTTP 200, but its history must remain empty.
     // First prove the owner has records for this UUID, then verify another student sees none.
@@ -394,7 +409,6 @@ try {
       "El historial de otro alumno no debe exponer ninguna entrada del propietario.");
 
     await weightedRow.locator(".my-routine-mention").click();
-    const exercisePreview = pupil.getByRole("dialog", { name: "Ejercicio: Press militar" });
     await exercisePreview.getByRole("button", { name: "Ver video" }).click();
     const dialog = pupil.getByRole("dialog", { name: "Press militar" });
     await expect(dialog.getByRole("alert")).toHaveText("Video temporalmente no disponible.");

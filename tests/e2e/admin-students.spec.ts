@@ -298,7 +298,11 @@ for (const width of [360, 390, 1440]) {
           await noOverflow(page);
         } else {
           for (const name of names) await picker.getByRole("checkbox", { name, exact: true }).check();
-          if (index === 1) await picker.getByRole("textbox", { name: "Peso (kg) de Plancha" }).fill("0");
+          if (index === 1) {
+            const plankWeight = picker.getByRole("textbox", { name: "Peso (kg) de Plancha" });
+            await plankWeight.fill("0");
+            await expect(plankWeight).toHaveValue("0");
+          }
         }
         await submit.click();
         const card = editor.getByRole("region", { name: `Bloque ${index + 1}`, exact: true });
@@ -494,7 +498,7 @@ test("texto libre vincula menciones por UUID y publica la instantánea visible p
   await expect(editor.getByText("Rutina publicada.")).toBeVisible();
   await expect.poll(() => routines.operations).toEqual(["draft", "publish"]);
   await editor.getByText("Última rutina publicada").click();
-  await expect(editor.locator("pre").last()).toHaveText("Sentadilla\nRemo");
+  await expect(editor.locator(".routine-text-preview").last()).toHaveText("Sentadilla\nRemo");
 
   const learner = await browser.newContext();
   try {

@@ -69,6 +69,13 @@ insert into public.cueva_exercises(id,name,revision,updated_by,description,activ
  ('c7500000-0000-4000-8000-000000000002','Plancha',1,'c7100000-0000-4000-8000-000000000001','',true,'weight'),
  ('c7500000-0000-4000-8000-000000000003','Remo',1,'c7100000-0000-4000-8000-000000000001','',true,'weight'),
  ('c7500000-0000-4000-8000-000000000004','Cardio',1,'c7100000-0000-4000-8000-000000000001','',true,'time');
+update public.cueva_exercises set video_url='https://youtu.be/dQw4w9WgXcQ'
+  where id='c7500000-0000-4000-8000-000000000001';
+update public.cueva_exercises set video_url='https://youtu.be/dQw4w9WgXcQ'
+  where id='c7500000-0000-4000-8000-000000000003';
+update public.cueva_exercises set video_path='c7500000-0000-4000-8000-000000000004/00000000-0000-4000-8000-000000000004.mp4'
+  where id='c7500000-0000-4000-8000-000000000004';
+
 insert into public.cueva_routine_publications(id,student_id,draft_revision,content,published_by,plan) values
  ('c7600000-0000-4000-8000-000000000001','c7300000-0000-4000-8000-000000000001',1,'Rutina vieja','c7100000-0000-4000-8000-000000000001',
   '{"version":2,"days":[{"id":"c7700000-0000-4000-8000-000000000001","name":"Día","blocks":[{"id":"c7800000-0000-4000-8000-000000000001","name":"Bloque","rounds":3,"exercises":[{"id":"c7900000-0000-4000-8000-000000000001","exercise_id":"c7500000-0000-4000-8000-000000000001","name":"Press banca","note":"","mode":"weight","reps":"8","weight_kg":50}]}]}]}'::jsonb),
@@ -92,6 +99,9 @@ select ok(not has_table_privilege('authenticated','public.cueva_workout_sets','S
 select set_config('request.jwt.claim.sub','c7100000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claims',jsonb_build_object('sub','c7100000-0000-4000-8000-000000000001','role','authenticated','session_id','c7200000-0000-4000-8000-000000000001')::text,true);
 set local role authenticated;
+select is((select video_kind from public.cueva_student_assigned_exercises()
+  where id='c7500000-0000-4000-8000-000000000001'),'youtube',
+  'structured routine metadata identifies YouTube videos without exposing URLs');
 
 select is((public.cueva_workout_record(
  'c8100000-0000-4000-8000-000000000001','c7600000-0000-4000-8000-000000000002',
@@ -243,6 +253,12 @@ select throws_ok($text_target$select public.cueva_workout_record(
 select is((select tracking_mode from public.cueva_student_mentioned_exercises_with_tracking_mode()
  where id='c7500000-0000-4000-8000-000000000004'),'time',
  'text mentions expose the catalog time mode');
+select is((select video_kind from public.cueva_student_mentioned_exercises_with_tracking_mode()
+ where id='c7500000-0000-4000-8000-000000000003'),'youtube',
+ 'text mentions identify YouTube video actions');
+select is((select video_kind from public.cueva_student_mentioned_exercises_with_tracking_mode()
+ where id='c7500000-0000-4000-8000-000000000004'),'file',
+ 'text mentions identify uploaded video actions');
 select throws_ok($time_text$select public.cueva_workout_record(
  'c8100000-0000-4000-8000-000000000009','c7600000-0000-4000-8000-000000000003',
  'c7500000-0000-4000-8000-000000000004',null,
@@ -257,6 +273,12 @@ select throws_ok($owner_update$select public.cueva_workout_update(
 select throws_ok($owner_delete$select public.cueva_workout_delete(
  'c8100000-0000-4000-8000-000000000001',2)$owner_delete$,
  '42501',null,'student B cannot delete student A workout history');
+select throws_ok($admin_denied$select public.cueva_workout_history_admin(
+ 'c7300000-0000-4000-8000-000000000001','c7500000-0000-4000-8000-000000000001')$admin_denied$,
+ '42501',null,'students cannot use administrator history RPCs');
+select throws_ok($audit_admin_denied$select public.cueva_workout_admin_audit_history(
+ 'c7300000-0000-4000-8000-000000000001','c7500000-0000-4000-8000-000000000001',20)$audit_admin_denied$,
+ '42501',null,'students cannot use administrator audit history RPCs');
 select is(public.cueva_workout_history('c7500000-0000-4000-8000-000000000001')->>'last_weight_kg',null,
  'history is isolated by authenticated student');
 select is((public.cueva_workout_history('c7500000-0000-4000-8000-000000000003')->>'last_weight_kg')::numeric,45::numeric,
@@ -277,6 +299,59 @@ update public.cueva_profiles set role='admin'
 select set_config('request.jwt.claim.sub','c7100000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claims',jsonb_build_object('sub','c7100000-0000-4000-8000-000000000001','role','authenticated','session_id','c7200000-0000-4000-8000-000000000001')::text,true);
 set local role authenticated;
+select throws_ok($admin_no_create$select public.cueva_workout_record(
+ 'c8100000-0000-4000-8000-000000000016','c7600000-0000-4000-8000-000000000002',
+ 'c7500000-0000-4000-8000-000000000001','c7900000-0000-4000-8000-000000000002',
+ 'quick','weight',40,null,'[]'::jsonb)$admin_no_create$,
+ '42501',null,'administrators cannot create workout records on behalf of students');
+
+select ok(to_regprocedure('public.cueva_workout_history_admin(uuid,uuid,integer,integer)') is not null,
+  'admin history RPC is installed');
+select ok(has_function_privilege('authenticated','public.cueva_workout_history_admin(uuid,uuid,integer,integer)','EXECUTE'),
+  'authenticated users can reach the admin history RPC subject to its role guard');
+select ok(to_regprocedure('public.cueva_workout_history_admin_batch(uuid,uuid[])') is not null,
+  'admin summary batch RPC is installed');
+select ok(to_regprocedure('public.cueva_workout_update_admin(uuid,uuid,integer,text,text,numeric,integer,jsonb)') is not null,
+  'audited admin update RPC is installed');
+select ok(not has_table_privilege('authenticated','public.cueva_workout_admin_audit','SELECT'),
+  'administrative audit rows cannot be read directly through the Data API');
+select is((public.cueva_workout_history_admin('c7300000-0000-4000-8000-000000000001',
+  'c7500000-0000-4000-8000-000000000001')->>'last_weight_kg')::numeric,68::numeric,
+  'administrator can inspect the selected student history');
+select is((public.cueva_workout_history_admin_batch('c7300000-0000-4000-8000-000000000001',
+  array['c7500000-0000-4000-8000-000000000001'::uuid])->'c7500000-0000-4000-8000-000000000001'->>'last_weight_kg')::numeric,68::numeric,
+  'administrator summary is scoped to the selected student');
+select is((public.cueva_workout_update_admin('c7300000-0000-4000-8000-000000000001',
+  'c8100000-0000-4000-8000-000000000001',2,'quick','weight',76,null,'[]'::jsonb)->'entry'->>'revision')::integer,3,
+  'administrator can edit an existing student record with optimistic revision');
+select is((public.cueva_workout_update_admin('c7300000-0000-4000-8000-000000000001',
+  'c8100000-0000-4000-8000-000000000001',2,'quick','weight',76,null,'[]'::jsonb)->'entry'->>'quick_weight_kg')::numeric,76::numeric,
+  'administrator edit retry is idempotent');
+select ok(to_regprocedure('public.cueva_workout_admin_audit_history(uuid,uuid,integer)') is not null,
+  'admin audit history RPC is installed');
+select is(jsonb_array_length(public.cueva_workout_admin_audit_history(
+  'c7300000-0000-4000-8000-000000000001','c7500000-0000-4000-8000-000000000001',20)),1,
+  'administrator can inspect audit events for the selected student and exercise');
+reset role;
+select is((select count(*)::integer from public.cueva_workout_admin_audit
+  where entry_id='c8100000-0000-4000-8000-000000000001' and student_id='c7300000-0000-4000-8000-000000000001'
+    and actor_user_id='c7100000-0000-4000-8000-000000000001' and action='update'),1,
+  'admin edit writes exactly one audit event with actor and student identity');
+select is((select before_state->'entry'->>'quick_weight_kg' from public.cueva_workout_admin_audit
+  where entry_id='c8100000-0000-4000-8000-000000000001'),'74.00',
+  'audit preserves the previous entry values');
+select is((select after_state->'entry'->>'quick_weight_kg' from public.cueva_workout_admin_audit
+  where entry_id='c8100000-0000-4000-8000-000000000001'),'76.00',
+  'audit preserves the updated entry values');
+set local role authenticated;
+select throws_ok($admin_scope$select public.cueva_workout_update_admin(
+  'c7300000-0000-4000-8000-000000000002','c8100000-0000-4000-8000-000000000001',
+  3,'quick','weight',77,null,'[]'::jsonb)$admin_scope$,
+  '42501',null,'administrator cannot edit a record under the wrong student identity');
+select throws_ok($admin_no_delete$select public.cueva_workout_delete(
+  'c8100000-0000-4000-8000-000000000001',3)$admin_no_delete$,
+  '42501',null,'administrators cannot delete student workout records');
+
 select is(public.cueva_exercise_write('c7500000-0000-4000-8000-000000000099',
   'Legacy compatibility',true,0,'',null,null)->>'tracking_mode','weight',
   'old API creates weight exercises against migrated schema');
@@ -297,6 +372,20 @@ select set_config('request.jwt.claims',jsonb_build_object('sub','c7100000-0000-4
 select throws_ok($legacy_student$select public.cueva_exercise_write(
   'c7500000-0000-4000-8000-000000000099','Legacy compatibility',true,3,'Student',null,null)
   $legacy_student$,'42501',null,'a student cannot use the legacy writer');
+reset role;
+
+-- Audit history must outlive deletion of its source workout entry.
+delete from public.cueva_workout_entries
+where id='c8100000-0000-4000-8000-000000000001';
+select is((select count(*)::integer from public.cueva_workout_entries
+  where id='c8100000-0000-4000-8000-000000000001'),0,
+  'student workout entry can be deleted independently of its audit record');
+select set_config('request.jwt.claim.sub','c7100000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims',jsonb_build_object('sub','c7100000-0000-4000-8000-000000000001','role','authenticated','session_id','c7200000-0000-4000-8000-000000000001')::text,true);
+set local role authenticated;
+select is(jsonb_array_length(public.cueva_workout_admin_audit_history(
+  'c7300000-0000-4000-8000-000000000001','c7500000-0000-4000-8000-000000000001',20)),1,
+  'administrator can still inspect audit history after the source workout entry is deleted');
 reset role;
 select ok(not has_function_privilege('anon',
   'public.cueva_exercise_write(uuid,text,boolean,integer,text,text,text)','EXECUTE'),

@@ -5,9 +5,11 @@ import { PlanBuilder } from "@/components/routines/plan-builder";
 import { routineMentionsKey } from "@/lib/routines/mentions";
 import { TextRoutineEditor } from "@/components/routines/text-routine-editor";
 import { PlanView } from "@/components/routines/plan-view";
+import { RoutineTextPreview } from "@/components/routines/routine-text-preview";
 import { planKey, hasExercises, copyPlan } from "@/lib/routines/types";
 import type { Note, Publication, Template } from "@/lib/routines/types";
 import "./routine-editor.css";
+import "@/app/mi-rutina/mi-rutina.css";
 
 type Status = "clean" | "dirty" | "saving" | "saved" | "error" | "conflict";
 const same = (a: Note, b: Note) => a.content === b.content && a.title === b.title
@@ -16,9 +18,11 @@ const same = (a: Note, b: Note) => a.content === b.content && a.title === b.titl
   && routineMentionsKey(a.mentions) === routineMentionsKey(b.mentions)
   && planKey(a.plan) === planKey(b.plan);
 
-export function NoteEditor({ id, initial, template = false, templates = [], publication = null }: {
+export function NoteEditor({ id, initial, template = false, templates = [], publication = null, exerciseTrackingModes = [] }: {
   id: string; initial: Note; template?: boolean; templates?: Template[]; publication?: Publication | null;
+  exerciseTrackingModes?: { id: string; tracking_mode: "weight" | "time" }[];
 }) {
+  const workoutStudentId = template ? undefined : id;
   const normalizedInitial: Note = { ...initial, format: initial.format ?? "blocks", text_content: initial.text_content ?? "", mentions: initial.mentions ?? [] };
   const [local, setLocal] = useState(normalizedInitial);
   const [saved, setSaved] = useState(normalizedInitial);
@@ -165,16 +169,16 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
         <details className="routine-preview">
           <summary>Vista previa del borrador</summary>
           {(local.format ?? "blocks") === "text"
-            ? <pre>{local.text_content}</pre>
-            : <><PlanView plan={local.plan} />{local.content && <pre>{local.content}</pre>}</>}
-          {!local.plan && !local.content && <p>Agregá ejercicios u observaciones para verlos acá.</p>}
+            ? <RoutineTextPreview value={local.text_content ?? ""} mentions={local.mentions ?? []} exerciseTrackingModes={exerciseTrackingModes} {...(workoutStudentId ? { studentId: workoutStudentId } : {})} />
+            : <><PlanView plan={local.plan} {...(workoutStudentId ? { studentId: workoutStudentId } : {})} />{local.content && <pre>{local.content}</pre>}</>}
+          {!local.plan && !local.content && !(local.format === "text" && (local.text_content ?? "").trim()) && <p>Agregá ejercicios u observaciones para verlos acá.</p>}
         </details>
         {published && <details className="routine-preview">
           <summary>Última rutina publicada</summary>
           <p>Publicada el {new Date(published.published_at).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" })}</p>
           {(published.format ?? "blocks") === "text"
-            ? <pre>{published.text_content}</pre>
-            : <><PlanView plan={published.plan} />{published.content && <pre>{published.content}</pre>}</>}
+            ? <RoutineTextPreview value={published.text_content ?? ""} mentions={published.mentions ?? []} exerciseTrackingModes={exerciseTrackingModes} {...(workoutStudentId ? { studentId: workoutStudentId } : {})} />
+            : <><PlanView plan={published.plan} {...(workoutStudentId ? { studentId: workoutStudentId } : {})} />{published.content && <pre>{published.content}</pre>}</>}
         </details>}
         <details className="routine-template-picker" ref={templatePicker}>
           <summary>Usar plantilla</summary>
@@ -196,8 +200,8 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
       {(status === "error" || status === "conflict") && <button type="button" onClick={() => void compare()}>Comparar versión guardada</button>}
     </div>
     {remote && <section className="routine-conflict"><h3>Versión guardada en el servidor</h3>{template && <p>{remote.title}</p>}{(remote.format ?? "blocks") === "text"
-        ? <pre>{remote.text_content}</pre>
-        : <><PlanView plan={remote.plan}/><pre>{remote.content || "Sin observaciones"}</pre></>}<p>Tu borrador sigue arriba. Compará y combiná manualmente antes de elegir.</p><div className="routine-actions"><button type="button" onClick={() => { setSaved(remote); setRemote(null); setStatus(same(local, remote) ? "saved" : "dirty"); setMessage("Se guardará tu borrador sobre la revisión que acabás de comparar."); }}>Guardar mi borrador sobre esta revisión</button><button type="button" onClick={() => { if (!window.confirm("¿Descartar tu borrador local y usar la versión guardada?")) return; current.current = remote; setLocal(remote); setSaved(remote); setRemote(null); setStatus("clean"); setMessage(""); }}>Usar versión del servidor</button></div></section>}
+        ? <RoutineTextPreview value={remote.text_content ?? ""} mentions={remote.mentions ?? []} exerciseTrackingModes={exerciseTrackingModes} {...(workoutStudentId ? { studentId: workoutStudentId } : {})} />
+        : <><PlanView plan={remote.plan} {...(workoutStudentId ? { studentId: workoutStudentId } : {})}/><pre>{remote.content || "Sin observaciones"}</pre></>}<p>Tu borrador sigue arriba. Compará y combiná manualmente antes de elegir.</p><div className="routine-actions"><button type="button" onClick={() => { setSaved(remote); setRemote(null); setStatus(same(local, remote) ? "saved" : "dirty"); setMessage("Se guardará tu borrador sobre la revisión que acabás de comparar."); }}>Guardar mi borrador sobre esta revisión</button><button type="button" onClick={() => { if (!window.confirm("¿Descartar tu borrador local y usar la versión guardada?")) return; current.current = remote; setLocal(remote); setSaved(remote); setRemote(null); setStatus("clean"); setMessage(""); }}>Usar versión del servidor</button></div></section>}
     {template && <label>Título de la plantilla<input maxLength={100} value={local.title ?? ""} disabled={publishing} onChange={event => edit({ ...local, title: event.target.value })} /></label>}
     <div className="routine-format-tabs" role="group" aria-label="Formato de rutina">
       <button type="button" aria-pressed={(local.format ?? "blocks") === "blocks"} disabled={publishing}

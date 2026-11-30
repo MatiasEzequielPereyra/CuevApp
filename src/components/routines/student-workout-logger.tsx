@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { requestWorkoutSummary } from "@/lib/routines/workout-summary-batch";
+import { StudentWorkoutAudit } from "@/components/routines/student-workout-audit";
 
 type WorkoutSet = { reps: string; weight: string; duration: string };
 type HistorySet = { set_number: number; reps: number | null; weight_kg: number | null; duration_seconds: number | null };
@@ -64,8 +65,10 @@ function entrySummary(entry: HistoryEntry) {
 type AvailableExercise = { id: string; name: string; tracking_mode: "weight" | "time" };
 type PanelPosition = { left: number; top: number; width: number; maxHeight: number };
 
-export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, targetId, trackingMode, availableExercises = [], onExerciseChange }: {
+export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, targetId, trackingMode, availableExercises = [], onExerciseChange, studentId, embedded = false }: {
   publicationId: string;
+  studentId?: string;
+  embedded?: boolean;
   exerciseId: string;
   exerciseName: string;
   targetId?: string;
@@ -78,7 +81,7 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
   const panel = useRef<HTMLDivElement>(null);
   const historyRequestExercise = useRef<string | null>(null);
   const [panelPosition, setPanelPosition] = useState<PanelPosition | null>(null);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(embedded);
   const positionPanel = useCallback(() => {
     const rect = trigger.current?.getBoundingClientRect();
     if (!rect) return;
@@ -111,9 +114,14 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
   const [sets, setSets] = useState<WorkoutSet[]>([{ reps: "", weight: "", duration: "" }]);
   const [historyState, setHistoryState] = useState<{ exerciseId: string; history: WorkoutHistory | null }>({ exerciseId, history: null });
   const history = historyState.exerciseId === exerciseId ? historyState.history : null;
-  const [summaryState, setSummaryState] = useState<{ exerciseId: string; entry: HistoryEntry | null }>({ exerciseId, entry: null });
   const [editingEntry, setEditingEntry] = useState<HistoryEntry | null>(null);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  // Administrators edit the historical record's own tracking mode, even when
+  // the exercise catalog mode has changed since that record was created.
+  const activeTrackingMode = studentId
+    ? (editingEntry?.tracking_mode ?? history?.entries[0]?.tracking_mode ?? trackingMode)
+    : trackingMode;
+  const [summaryState, setSummaryState] = useState<{ exerciseId: string; entry: HistoryEntry | null }>({ exerciseId, entry: null });
+  const [historyOpen, setHistoryOpen] = useState(embedded);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -121,14 +129,17 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
   const busy = useRef(false);
   const operation = useRef<{ fingerprint: string; id: string } | null>(null);
   const readVersion = useRef(0);
+  const loadingRequestVersion = useRef(0);
   const advanceReadVersion = useCallback(() => ++readVersion.current, []);
 
   const loadHistory = useCallback(async (offset = 0, showLoading = true) => {
     const version = advanceReadVersion();
+    const loadingVersion = showLoading ? ++loadingRequestVersion.current : null;
     if (showLoading) setLoadingHistory(true);
     try {
-      const response = await fetch("/api/entrenamientos?exercise_id=" + encodeURIComponent(exerciseId)
-        + "&offset=" + offset + "&limit=3", { cache: "no-store" });
+      const params = new URLSearchParams({ exercise_id: exerciseId, offset: String(offset), limit: "3" });
+      if (studentId) params.set("student_id", studentId);
+      const response = await fetch("/api/entrenamientos?" + params.toString(), { cache: "no-store" });
       const data = await response.json();
       if (version !== readVersion.current) return;
       if (!response.ok) throw new Error(data.message || "No pudimos cargar el historial.");
@@ -144,27 +155,33 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
     } catch (cause) {
       if (version === readVersion.current) setError(cause instanceof Error ? cause.message : "No pudimos cargar el historial.");
     } finally {
-      if (showLoading && version === readVersion.current) setLoadingHistory(false);
+      // Loading state follows the latest history request, not the read-version
+      // token used to reject stale data. A newer write/summary may invalidate
+      // a response without being allowed to leave the spinner stuck forever.
+      if (loadingVersion !== null && loadingVersion === loadingRequestVersion.current) setLoadingHistory(false);
     }
-  }, [exerciseId, seedInputs, advanceReadVersion]);
+  }, [exerciseId, seedInputs, advanceReadVersion, studentId]);
 
   // Keep the latest workout summary in sync on first render/reload without
   // eagerly downloading the full editable history for every exercise.
   useEffect(() => {
     let cancelled = false;
-    const version = readVersion.current;
     void (async () => {
       try {
-        const next = await requestWorkoutSummary(exerciseId);
-        if (cancelled || version !== readVersion.current) return;
+        const next = await requestWorkoutSummary(exerciseId, false, studentId);
+        if (cancelled) return;
         setSummaryState({ exerciseId, entry: next.entries?.[0] ?? null });
         seedInputs(next);
       } catch {
         // The logger and full history remain available if the summary request fails.
       }
     })();
-    return () => { cancelled = true; advanceReadVersion(); };
-  }, [exerciseId, publicationId, seedInputs, advanceReadVersion]);
+  
+
+    // The summary request must not invalidate the independent full-history
+    // request when React replays effects in Strict Mode.
+    return () => { cancelled = true; };
+  }, [exerciseId, publicationId, studentId, seedInputs]);
 
   async function save(modeOverride?: "quick" | "sets", quickValueOverride?: number) {
     if (busy.current) return;
@@ -178,7 +195,7 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
     let quickDuration: number | null = null;
 
     if (selectedMode === "quick") {
-      if (trackingMode === "weight") {
+      if (activeTrackingMode === "weight") {
         quickWeight = quickValueOverride ?? parseWeight(weight);
         if (quickWeight === null) {
           setError("Ingresá un peso entre 0 y 2000 kg, con hasta dos decimales.");
@@ -195,7 +212,7 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
           return;
         }
       }
-    } else if (trackingMode === "weight") {
+    } else if (activeTrackingMode === "weight") {
       const weightSets = sets.map(item => ({ reps: Number(item.reps), weight_kg: parseWeight(item.weight) ?? Number.NaN }));
       if (!weightSets.length || weightSets.some(item => !Number.isInteger(item.reps)
         || item.reps < 1 || item.reps > 1000 || !Number.isFinite(item.weight_kg))) {
@@ -218,7 +235,7 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
 
     const payload = {
       mode: selectedMode,
-      tracking_mode: trackingMode,
+      tracking_mode: activeTrackingMode,
       weight_kg: quickWeight,
       duration_seconds: quickDuration,
       sets: payloadSets,
@@ -236,7 +253,7 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
         headers: { "Content-Type": "application/json" },
         cache: "no-store",
         body: JSON.stringify(editingEntry
-          ? { entry_id: editingEntry.id, revision: editingEntry.revision, ...payload }
+          ? { entry_id: editingEntry.id, revision: editingEntry.revision, ...(studentId ? { student_id: studentId } : {}), ...payload }
           : { id: operationId, publication_id: publicationId, exercise_id: exerciseId, target_id: targetId ?? null, ...payload }),
       });
       const data = await response.json();
@@ -256,7 +273,7 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
   }
 
   function beginEdit(entry: HistoryEntry) {
-    if (entry.tracking_mode !== trackingMode) return;
+    if (!studentId && entry.tracking_mode !== activeTrackingMode) return;
     setEditingEntry(entry);
     setExpanded(true);
     setMode(entry.mode);
@@ -281,7 +298,7 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
   function applyHistoryEntry(entry: HistoryEntry) {
     setEditingEntry(null);
     setMode("quick");
-    if (trackingMode === "weight") {
+    if (activeTrackingMode === "weight") {
       const value = entry.mode === "quick" ? entry.weight_kg : entry.sets.at(-1)?.weight_kg;
       if (value === null || value === undefined) return;
       setWeight(String(value));
@@ -333,7 +350,7 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
   }, [expanded, exerciseId, loadHistory]);
 
   useEffect(() => {
-    if (!expanded) return;
+    if (!expanded || embedded) return;
     function onPointerDown(event: PointerEvent) {
       if (event.target instanceof Node
         && !trigger.current?.contains(event.target)
@@ -355,36 +372,17 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
       window.removeEventListener("resize", positionPanel);
       window.removeEventListener("scroll", positionPanel, true);
     };
-  }, [expanded, positionPanel, exerciseId, mode, historyOpen]);
+  }, [expanded, embedded, positionPanel, exerciseId, mode, historyOpen]);
 
   const summaryEntry = summaryState.exerciseId === exerciseId ? summaryState.entry : null;
-  const summary = summaryEntry?.tracking_mode === trackingMode ? entrySummary(summaryEntry) : "";
+  const summary = summaryEntry?.tracking_mode === activeTrackingMode ? entrySummary(summaryEntry) : "";
 
-  return (
-    <section className="student-workout" aria-label={"Registro de " + exerciseName} data-tracking-mode={trackingMode}>
-      <button ref={trigger} type="button" className="student-workout-toggle" aria-haspopup="dialog" aria-controls={id + "-panel"} aria-label={expanded ? (trackingMode === "weight" ? "Cerrar registro de peso" : "Cerrar registro de duración") : (trackingMode === "weight" ? "Registrar peso" : "Registrar duración")} aria-expanded={expanded} onClick={() => {
-        const nextExpanded = !expanded;
-        if (nextExpanded) positionPanel();
-        setExpanded(nextExpanded);
-        setMessage("");
-        setError("");
-      }}>
-        {expanded
-          ? <><span aria-hidden="true">×</span><span>Cerrar</span></>
-          : <>{trackingMode === "weight" ? (
-            <svg className="student-workout-toggle-icon student-workout-kettlebell" viewBox="0 0 32 34" aria-hidden="true" focusable="false">
-              <path d="M11 11V8c0-3.4 1.8-5 5-5s5 1.6 5 5v3" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" />
-              <path d="M9 11c-3.6 0-5.4 3.4-4.5 8.2l2.2 8.1C7.5 31 10.5 32 16 32s8.5-1 9.3-4.7l2.2-8.1C28.4 14.4 26.6 11 23 11Z" fill="currentColor" />
-              <text x="16" y="23.5" textAnchor="middle" fontSize="8.2" fontWeight="800" letterSpacing=".1" fill="var(--dash-panel)">KG</text>
-            </svg>
-          ) : <span className="student-workout-toggle-icon" aria-hidden="true">◷</span>}<span>{summary ? (trackingMode === "weight" ? "Editar peso" : "Editar duración") : (trackingMode === "weight" ? "Cargar peso" : "Cargar duración")}</span></>}
-      </button>
-      {expanded && panelPosition && typeof document !== "undefined" && createPortal(
-        <div ref={panel} id={id + "-panel"} className="student-workout-panel student-workout-floating-panel" role="dialog" aria-label={"Registro de " + exerciseName}
-          style={{ position: "fixed", left: panelPosition.left, top: panelPosition.top, width: panelPosition.width, maxHeight: panelPosition.maxHeight, overflow: "auto", zIndex: 2147483000 }}>
+      const panelContent = (
+        <div ref={panel} id={id + "-panel"} className={`student-workout-panel student-workout-floating-panel${embedded ? " student-workout-embedded-panel" : ""}`} role={embedded ? "region" : "dialog"} aria-label={"Registro de " + exerciseName}
+          style={embedded ? undefined : { position: "fixed", left: panelPosition?.left, top: panelPosition?.top, width: panelPosition?.width, maxHeight: panelPosition?.maxHeight, overflow: "auto", zIndex: 2147483000 }}>
           <header>
             <strong>{exerciseName}</strong>
-            <button type="button" className="student-workout-close" aria-label="Cerrar registro" onClick={() => { setExpanded(false); trigger.current?.focus({ preventScroll: true }); }}>×</button>
+            {!embedded && <button type="button" className="student-workout-close" aria-label="Cerrar registro" onClick={() => { setExpanded(false); trigger.current?.focus({ preventScroll: true }); }}>×</button>}
             <button type="button" onClick={() => setHistoryOpen(value => !value)} aria-expanded={historyOpen}>
               {historyOpen ? "Ocultar historial" : "Ver historial"}
             </button>
@@ -398,7 +396,7 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
                 setMode("quick");
                 setSets([{ reps: "", weight: "", duration: "" }]);
                 setEditingEntry(null);
-                setHistoryOpen(false);
+                setHistoryOpen(true);
                 setMessage("");
                 setError("");
                 onExerciseChange?.(selected);
@@ -408,26 +406,26 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
             </label>
           )}
           {loadingHistory && <p role="status">Consultando tus últimos registros…</p>}
-          {trackingMode === "weight" && history?.last_weight_kg !== null && history?.last_weight_kg !== undefined && (
+          {activeTrackingMode === "weight" && history?.last_weight_kg !== null && history?.last_weight_kg !== undefined && (
             <p className="student-workout-last">
               Último peso: <strong>{formatWeight(history.last_weight_kg)}</strong>
               <button type="button" onClick={() => { setMode("quick"); setWeight(String(history.last_weight_kg)); }}>Usar</button>
-              <button type="button" disabled={saving || loadingHistory} onClick={() => void save("quick", history.last_weight_kg ?? undefined)}>Guardar último peso</button>
+              {!studentId && <button type="button" disabled={saving || loadingHistory} onClick={() => void save("quick", history.last_weight_kg ?? undefined)}>Guardar último peso</button>}
             </p>
           )}
-          {trackingMode === "time" && history?.last_duration_seconds !== null && history?.last_duration_seconds !== undefined && (
+          {activeTrackingMode === "time" && history?.last_duration_seconds !== null && history?.last_duration_seconds !== undefined && (
             <p className="student-workout-last">
               Última duración: <strong>{formatDuration(history.last_duration_seconds)}</strong>
               <button type="button" onClick={() => { setMode("quick"); setDuration(String(history.last_duration_seconds)); }}>Usar</button>
-              <button type="button" disabled={saving || loadingHistory} onClick={() => void save("quick", history.last_duration_seconds ?? undefined)}>Guardar última duración</button>
+              {!studentId && <button type="button" disabled={saving || loadingHistory} onClick={() => void save("quick", history.last_duration_seconds ?? undefined)}>Guardar última duración</button>}
             </p>
           )}
           <div className="student-workout-modes" role="group" aria-label="Tipo de registro">
             <button type="button" aria-pressed={mode === "quick"} onClick={() => setMode("quick")}>Rápido</button>
             <button type="button" aria-pressed={mode === "sets"} onClick={() => setMode("sets")}>Por series</button>
           </div>
-          {mode === "quick" ? (
-            trackingMode === "weight" ? (
+          {studentId && !editingEntry ? <p className="student-workout-editing">Como administrador podés consultar el historial y editar registros existentes.</p> : mode === "quick" ? (
+            activeTrackingMode === "weight" ? (
               <label htmlFor={id + "-weight"}>Peso utilizado (kg)
                 <input id={id + "-weight"} inputMode="decimal" value={weight} maxLength={10}
                   onChange={event => setWeight(event.target.value)} placeholder="Ej. 40" />
@@ -443,7 +441,7 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
               {sets.map((item, index) => (
                 <div className="student-workout-set" key={index}>
                   <strong>Serie {index + 1}</strong>
-                  {trackingMode === "weight" ? (
+                  {activeTrackingMode === "weight" ? (
                     <>
                       <label>Repeticiones
                         <input inputMode="numeric" value={item.reps} maxLength={4}
@@ -467,14 +465,15 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
             </div>
           )}
           {editingEntry && <p className="student-workout-editing">Editando un registro anterior <button type="button" onClick={cancelEdit}>Cancelar edición</button></p>}
-          <button type="button" className="student-workout-save" disabled={saving || loadingHistory} onClick={() => void save()}>
+          {(!studentId || editingEntry) && <button type="button" className="student-workout-save" disabled={saving || loadingHistory} onClick={() => void save()}>
             {saving ? "Guardando…" : editingEntry ? "Guardar cambios" : "Guardar resultado"}
-          </button>
+          </button>}
           {message && <p role="status">{message}</p>}
           {error && <p role="alert">{error}</p>}
           {historyOpen && (
             <div className="student-workout-history">
               <h4>Historial de este ejercicio</h4>
+              {studentId && <StudentWorkoutAudit key={`${studentId}:${exerciseId}`} studentId={studentId} exerciseId={exerciseId} />}
               {!history?.entries.length ? <p>Todavía no hay registros.</p> : (
                 <ol>
                   {history.entries.map(entry => (
@@ -482,11 +481,13 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
                       <time dateTime={entry.performed_at}>{new Date(entry.performed_at).toLocaleDateString("es-AR", { dateStyle: "short" })}</time>
                       <strong className="student-workout-history-value">{entrySummary(entry) || "—"}</strong>
                       <div className="student-workout-history-actions">
-                        {entry.tracking_mode === trackingMode && <>
+                        {entry.tracking_mode === activeTrackingMode && (
                           <button type="button" disabled={saving} onClick={() => applyHistoryEntry(entry)}>Usar</button>
+                        )}
+                        {(studentId || entry.tracking_mode === activeTrackingMode) && (
                           <button type="button" disabled={saving} onClick={() => beginEdit(entry)}>Editar</button>
-                        </>}
-                        <button type="button" className="student-workout-history-delete" disabled={saving} onClick={() => void deleteHistoryEntry(entry)}>Eliminar</button>
+                        )}
+                        {!studentId && <button type="button" className="student-workout-history-delete" disabled={saving} onClick={() => void deleteHistoryEntry(entry)}>Eliminar</button>}
                       </div>
                     </li>
                   ))}
@@ -495,9 +496,31 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
 
             </div>
           )}
-        </div>,
-        document.body
+        </div>
+      );
+
+  return (
+    <section className="student-workout" aria-label={embedded ? undefined : "Registro de " + exerciseName} data-tracking-mode={activeTrackingMode}>
+      {!embedded && (
+      <button ref={trigger} type="button" className="student-workout-toggle" aria-haspopup="dialog" aria-controls={id + "-panel"} aria-label={expanded ? (activeTrackingMode === "weight" ? "Cerrar registro de peso" : "Cerrar registro de duración") : (activeTrackingMode === "weight" ? "Registrar peso" : "Registrar duración")} aria-expanded={expanded} onClick={() => {
+        const nextExpanded = !expanded;
+        if (nextExpanded) positionPanel();
+        setExpanded(nextExpanded);
+        setMessage("");
+        setError("");
+      }}>
+        {expanded
+          ? <><span aria-hidden="true">×</span><span>Cerrar</span></>
+          : <>{activeTrackingMode === "weight" ? (
+            <svg className="student-workout-toggle-icon student-workout-kettlebell" viewBox="0 0 32 34" aria-hidden="true" focusable="false">
+              <path d="M11 11V8c0-3.4 1.8-5 5-5s5 1.6 5 5v3" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" />
+              <path d="M9 11c-3.6 0-5.4 3.4-4.5 8.2l2.2 8.1C7.5 31 10.5 32 16 32s8.5-1 9.3-4.7l2.2-8.1C28.4 14.4 26.6 11 23 11Z" fill="currentColor" />
+              <text x="16" y="23.5" textAnchor="middle" fontSize="8.2" fontWeight="800" letterSpacing=".1" fill="var(--dash-panel)">KG</text>
+            </svg>
+          ) : <span className="student-workout-toggle-icon" aria-hidden="true">◷</span>}<span>{summary ? (activeTrackingMode === "weight" ? "Editar peso" : "Editar duración") : (activeTrackingMode === "weight" ? "Cargar peso" : "Cargar duración")}</span></>}
+      </button>
       )}
+      {embedded ? panelContent : expanded && panelPosition && typeof document !== "undefined" ? createPortal(panelContent, document.body) : null}
     </section>
   );
 }
