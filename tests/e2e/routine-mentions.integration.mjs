@@ -405,6 +405,9 @@ try {
   const multiExercisePreview = pupil.getByRole("dialog", {name: `Ejercicio: ${exerciseName}`});
   await expect(multiExercisePreview).toBeVisible();
   const selectionPanel = multiExercisePreview.locator(".student-workout-embedded-panel");
+  // Multi-exercise rows must not infer the target from the mention that opened the panel.
+  await expect(selectionPanel.getByLabel("Ejercicio")).toHaveValue("");
+  await selectionPanel.getByLabel("Ejercicio").selectOption(exerciseId);
   await expect(selectionPanel.getByLabel("Ejercicio")).toHaveValue(exerciseId);
   await selectionPanel.getByLabel("Ejercicio").selectOption(inlineExercise.id);
   await expect(selectionPanel.getByLabel("Ejercicio")).toHaveValue(inlineExercise.id);
