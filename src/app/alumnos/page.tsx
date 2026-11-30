@@ -139,14 +139,19 @@ export default async function Students({ searchParams }: { searchParams: Promise
   const withoutRoutine = isList && params.filtro === "activos-sin-rutina";
   const studentHref = id ? `/alumnos?id=${id}` : "/alumnos";
   const clearFilterHref = q ? `/alumnos?${new URLSearchParams({ q })}` : "/alumnos";
-  const columns = "id,first_name,last_name,email,dni,joined_on,active";
-  // PostgREST anti-join: filter on the database before applying the row limit.
-  let query = client.from("cueva_students").select(withoutRoutine ? `${columns},cueva_routine_publications()` : columns).order("last_name").order("id").limit(101);
-  if (withoutRoutine) query = query.eq("active", true).is("cueva_routine_publications", null);
-  if (id) query = query.eq("id", id);
-  if (q) query = query.or(studentSearchFilter(q));
-  const { data, error } = await query;
-  const rows = (data ?? []) as Student[];
+  // Separate literal selects keep PostgREST's TypeScript parser accurate.
+  // The anti-join filters before the limit and returns no publication rows.
+  const filteredQuery = client.from("cueva_students")
+    .select("id,first_name,last_name,email,dni,joined_on,active,cueva_routine_publications(student_id)")
+    .eq("active", true).is("cueva_routine_publications", null)
+    .order("last_name").order("id").limit(101);
+  const normalQuery = client.from("cueva_students")
+    .select("id,first_name,last_name,email,dni,joined_on,active")
+    .order("last_name").order("id").limit(101);
+  const { data, error } = withoutRoutine
+    ? await (q ? filteredQuery.or(studentSearchFilter(q)) : filteredQuery)
+    : await (q ? (id ? normalQuery.eq("id", id) : normalQuery).or(studentSearchFilter(q)) : id ? normalQuery.eq("id", id) : normalQuery);
+  const rows: Student[] = data ?? [];
   const student = id ? rows[0] : undefined;
   const isProfile = !error && student && !isNew && !isEdit;
   const title = isNew ? "Nuevo alumno" : isEdit ? "Editar ficha" : isProfile ? `${student.first_name} ${student.last_name}` : "Alumnos";

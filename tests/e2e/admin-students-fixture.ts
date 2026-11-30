@@ -47,7 +47,7 @@ export async function studentFixture(extraRoute?: ExtraRoute) {
         const pattern = url.searchParams.get("or")?.match(/first_name\.ilike\."%([^"]*)%"/)?.[1]?.toLowerCase();
         const activeOnly = url.searchParams.get("active") === "eq.true";
         const withoutRoutine = url.searchParams.get("cueva_routine_publications") === "is.null";
-        if (withoutRoutine && !url.searchParams.get("select")?.includes("cueva_routine_publications()")) return json(response, { message: "Missing embedded relation" }, 400);
+        if (withoutRoutine && !url.searchParams.get("select")?.includes("cueva_routine_publications(student_id)")) return json(response, { message: "Missing embedded relation" }, 400);
         const result = [...rows.values()].filter(row =>
           (!activeOnly || row.active) && (!withoutRoutine || !publishedStudentIds.has(row.id)) && (!id || id === row.id) && (!pattern || [row.first_name, row.last_name, row.email, row.dni]
             .some(value => value?.toLowerCase().includes(pattern))));
