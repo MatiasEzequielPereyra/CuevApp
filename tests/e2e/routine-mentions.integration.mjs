@@ -102,7 +102,7 @@ try {
   await expect(timeDraftPreview.getByText("Como administrador podés consultar el historial y editar registros existentes.", {exact:true})).toBeVisible();
   await expect(timeDraftPreview.getByLabel("Peso utilizado (kg)")).toHaveCount(0);
   await expect(timeDraftPreview.getByLabel("Duración (segundos)")).toHaveCount(0);
-  await page.locator("h1").click();
+  await page.mouse.click(1, 1);
   await expect(timeDraftPreview).toHaveCount(0);
   await adminTextarea.fill(`🙂 @${exerciseName}`);
   await expect(page.getByRole("listbox", {name:"Ejercicios sugeridos"}).getByRole("option", {name:exerciseName, exact:true})).toBeVisible();
@@ -300,7 +300,7 @@ try {
   )).rows[0].count).toBe(3);
   await expect(loggerPanel.locator(".student-workout-history > ol > li")).toHaveCount(3);
   await expect(loggerPanel.getByRole("status").filter({hasText:"Registro eliminado."})).toBeVisible();
-  await pupil.locator("h1").click();
+  await pupil.mouse.click(1, 1);
   await expect(preview).toHaveCount(0);
   await expect(pupil.locator(".my-routine-exercise-with-summary").filter({hasText:exerciseName}).locator(".student-workout-exercise-summary")).toBeVisible();
   await expect(loggerPanel).toHaveCount(0);
@@ -345,7 +345,7 @@ try {
   await expect(loggerPanel).toBeVisible();
   await expect(loggerPanel.getByRole("button", {name:"Ocultar historial"})).toHaveAttribute("aria-expanded", "true");
   await expect(loggerPanel.locator(".student-workout-history")).toBeVisible();
-  await pupil.locator("h1").click();
+  await pupil.mouse.click(1, 1);
   await expect(preview).toHaveCount(0);
   await mention.hover();
   await expect(preview).toHaveCount(0);
@@ -360,7 +360,7 @@ try {
   await expect(loggerPanel).toBeVisible();
   await expect(loggerPanel.getByRole("button", {name:"Ocultar historial"})).toHaveAttribute("aria-expanded", "true");
   await expect(loggerPanel.locator(".student-workout-history")).toBeVisible();
-  await pupil.locator("h1").click();
+  await pupil.mouse.click(1, 1);
   await expect(preview).toHaveCount(0);
   await mention.hover();
   await expect(preview).toHaveCount(0);
@@ -375,7 +375,7 @@ try {
   await expect(loggerPanel).toBeVisible();
   await expect(loggerPanel.getByRole("button", {name:"Ocultar historial"})).toHaveAttribute("aria-expanded", "true");
   await expect(loggerPanel.locator(".student-workout-history")).toBeVisible();
-  await pupil.locator("h1").click();
+  await pupil.mouse.click(1, 1);
   await expect(preview).toHaveCount(0);
   await mention.hover();
   await expect(preview).toHaveCount(0);
@@ -473,7 +473,7 @@ try {
   // Embedded workout panels intentionally have no independent close control:
   // they live inside the exercise preview and close with that preview.
   await expect(selectionPanel.getByRole("button", {name:"Cerrar registro"})).toHaveCount(0);
-  await pupil.locator("h1").click();
+  await pupil.mouse.click(1, 1);
   await expect(multiExercisePreview).toHaveCount(0);
   await expect(pupil.locator(".my-routine-exercise-with-summary").filter({hasText:exerciseName})
     .locator(".student-workout-exercise-summary").first()).toContainText("47,5 kg");
