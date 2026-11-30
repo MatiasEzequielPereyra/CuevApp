@@ -408,7 +408,6 @@ try {
       "El historial de otro alumno no debe exponer ninguna entrada del propietario.");
 
     await weightedRow.locator(".my-routine-mention").click();
-    const exercisePreview = pupil.getByRole("dialog", { name: "Ejercicio: Press militar" });
     await exercisePreview.getByRole("button", { name: "Ver video" }).click();
     const dialog = pupil.getByRole("dialog", { name: "Press militar" });
     await expect(dialog.getByRole("alert")).toHaveText("Video temporalmente no disponible.");
