@@ -391,6 +391,8 @@ try {
     await weightedPanel.getByRole("button", { name: "Guardar cambios", exact: true }).click();
     await expect(weightedPanel.getByRole("status").filter({ hasText: "Cambios guardados." })).toBeVisible();
     await expect(workoutHistory.locator("ol > li").first()).toContainText("33 kg");
+    await pupil.keyboard.press("Escape");
+    await expect(exercisePreview).toHaveCount(0);
 
     // A valid foreign exercise UUID may return HTTP 200, but its history must remain empty.
     // First prove the owner has records for this UUID, then verify another student sees none.
