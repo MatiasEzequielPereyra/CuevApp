@@ -324,6 +324,11 @@ select is((public.cueva_workout_update_admin('c7300000-0000-4000-8000-0000000000
 select is((public.cueva_workout_update_admin('c7300000-0000-4000-8000-000000000001',
   'c8100000-0000-4000-8000-000000000001',2,'quick','weight',76,null,'[]'::jsonb)->'entry'->>'quick_weight_kg')::numeric,76::numeric,
   'administrator edit retry is idempotent');
+select ok(to_regprocedure('public.cueva_workout_admin_audit_history(uuid,uuid,integer)') is not null,
+  'admin audit history RPC is installed');
+select is(jsonb_array_length(public.cueva_workout_admin_audit_history(
+  'c7300000-0000-4000-8000-000000000001','c7500000-0000-4000-8000-000000000001',20)),1,
+  'administrator can inspect audit events for the selected student and exercise');
 reset role;
 select is((select count(*)::integer from public.cueva_workout_admin_audit
   where entry_id='c8100000-0000-4000-8000-000000000001' and student_id='c7300000-0000-4000-8000-000000000001'
