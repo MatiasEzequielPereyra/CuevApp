@@ -34,8 +34,6 @@ export function StudentWorkoutAudit({ studentId, exerciseId }: { studentId: stri
   const [error, setError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
-    setError("");
     const params = new URLSearchParams({ audit: "1", student_id: studentId, exercise_id: exerciseId, limit: "20" });
     void fetch("/api/entrenamientos?" + params.toString(), { cache: "no-store", signal: controller.signal })
       .then(async response => {
