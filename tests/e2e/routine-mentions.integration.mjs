@@ -96,8 +96,12 @@ try {
   await expect(draftPreview.locator(".my-routine-mention").filter({hasText:exerciseName})).toBeVisible();
   await draftPreview.locator(".my-routine-mention").filter({hasText:exerciseName}).click();
   const timeDraftPreview = page.getByRole("dialog", {name:`Ejercicio: ${exerciseName}`});
-  await expect(timeDraftPreview.getByLabel("Duración (segundos)")).toBeVisible();
+  // Admin previews are read-only for new records; verify the catalog mode
+  // on the logger without expecting the learner-only input to be rendered.
+  await expect(timeDraftPreview.locator(".student-workout")).toHaveAttribute("data-tracking-mode", "time");
+  await expect(timeDraftPreview.getByText("Como administrador podés consultar el historial y editar registros existentes.", {exact:true})).toBeVisible();
   await expect(timeDraftPreview.getByLabel("Peso utilizado (kg)")).toHaveCount(0);
+  await expect(timeDraftPreview.getByLabel("Duración (segundos)")).toHaveCount(0);
   await page.locator("h1").click();
   await expect(timeDraftPreview).toHaveCount(0);
   await adminTextarea.fill(`🙂 @${exerciseName}`);
