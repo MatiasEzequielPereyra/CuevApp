@@ -36,7 +36,7 @@ export function StudentWorkoutRowLogger({ exercises, publicationId, embedded = f
         </select>
       </label>
       {selected && (
-        <StudentWorkoutLogger publicationId={publicationId} exerciseId={selected.id}
+        <StudentWorkoutLogger key={selected.id} publicationId={publicationId} exerciseId={selected.id}
           exerciseName={selected.name} trackingMode={selected.tracking_mode}
           {...(selected.targetId ? { targetId: selected.targetId } : {})}
           embedded={embedded} {...(studentId ? { studentId } : {})} />
