@@ -524,7 +524,19 @@ try {
   await page.reload();
   const historicalDraftPreview = editor.locator("details.routine-preview").first();
   await historicalDraftPreview.locator("summary").click();
+  const uiHistoryResponsePromise = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === "/api/entrenamientos"
+      && url.searchParams.get("exercise_id") === exerciseId
+      && url.searchParams.get("student_id") === studentId
+      && !url.searchParams.has("summary");
+  });
   await historicalDraftPreview.getByRole("button", {name:exerciseName, exact:true}).click();
+  const uiHistoryResponse = await uiHistoryResponsePromise;
+  const uiHistoryBody = await uiHistoryResponse.json();
+  assert.equal(uiHistoryResponse.status(), 200, "exercise panel history request must succeed");
+  assert.ok(uiHistoryBody.history?.entries?.some(entry => entry.id === persistedTimeEntry.id),
+    `exercise panel history request must include persisted record; got ${JSON.stringify(uiHistoryBody.history?.entries ?? uiHistoryBody)}`);
   const adminHistoricalPreview = page.getByRole("dialog", {name:`Ejercicio: ${exerciseName}`});
   const adminHistoricalLogger = adminHistoricalPreview.locator(".student-workout-embedded-panel");
   const historicalTimeEntry = adminHistoricalLogger.locator(".student-workout-history > ol > li").filter({hasText:"1 min 30 s"});
