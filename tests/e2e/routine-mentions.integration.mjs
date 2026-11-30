@@ -501,7 +501,7 @@ try {
   await page.reload();
   const historicalDraftPreview = editor.locator("details.routine-preview").first();
   await historicalDraftPreview.locator("summary").click();
-  await historicalDraftPreview.locator(".my-routine-mention").filter({hasText:exerciseName}).click();
+  await historicalDraftPreview.getByRole("button", {name:exerciseName, exact:true}).click();
   const adminHistoricalPreview = page.getByRole("dialog", {name:`Ejercicio: ${exerciseName}`});
   const adminHistoricalLogger = adminHistoricalPreview.locator(".student-workout-embedded-panel");
   await expect(adminHistoricalLogger.getByLabel("Duración (segundos)")).toBeVisible();
