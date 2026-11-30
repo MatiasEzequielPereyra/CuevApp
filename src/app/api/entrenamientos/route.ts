@@ -42,6 +42,18 @@ export async function GET(req: Request) {
   if ((role === "admin" && (!studentId || !uuid.test(studentId)))
     || (role === "alumno" && studentId)) return reply({ message: "Alumno inválido o fuera del alcance de acceso." }, 400);
   const exerciseIds = [...new Set(params.getAll("exercise_id").flatMap(value => value.split(",")).filter(Boolean))];
+  if (params.get("audit") === "1") {
+    if (role !== "admin" || !studentId || exerciseIds.length !== 1 || !uuid.test(exerciseIds[0])) {
+      return reply({ message: "Consulta de auditoría inválida." }, 400);
+    }
+    const limit = Number(params.get("limit") ?? 20);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) return reply({ message: "Página de auditoría inválida." }, 400);
+    const { data, error } = await client.rpc("cueva_workout_admin_audit_history", {
+      p_student_id: studentId, p_exercise_id: exerciseIds[0], p_limit: limit,
+    });
+    if (error) return reply({ message: "No pudimos cargar la auditoría de cambios." }, error.code === "42501" ? 403 : 503);
+    return reply({ audit: data });
+  }
   if (params.get("summary") === "1") {
     if (exerciseIds.length < 1 || exerciseIds.length > 100 || exerciseIds.some(id => !uuid.test(id))) return reply({ message: "Lista de ejercicios inválida." }, 400);
     const { data, error } = role === "admin"
