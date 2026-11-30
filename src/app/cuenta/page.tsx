@@ -1,7 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import { productConfig, userClient } from "@/lib/product-auth/server";
 import { completeSelfRegistration } from "@/lib/product-auth/self-registration";
-import { AdminDashboard } from "@/components/dashboard/admin-dashboard";
+import { AdminDashboard, type AdminHomeSummary } from "@/components/dashboard/admin-dashboard";
+import type { Snapshot } from "@/lib/payments/money";
 import { BrandMark } from "@/components/brand/brand-mark";
 import { ThemePicker } from "@/components/theme/theme-picker";
 import { StudentShell } from "@/components/routines/student-shell";
@@ -14,6 +15,39 @@ type StudentMembershipSummary = {
   active: boolean;
   current: { due_on: string; balance: string; status: "paid" | "overdue" | "pending" } | null;
 };
+
+async function adminHomeSummary(auth: Awaited<ReturnType<typeof userClient>>): Promise<AdminHomeSummary> {
+  // Read-only authenticated admin queries; incomplete result sets cannot produce misleading totals.
+  const [students, receipts, publications, billing] = await Promise.allSettled([
+    auth.from("cueva_students").select("id", { count: "exact" }).eq("active", true).limit(1000),
+    auth.from("cueva_payment_receipts").select("id", { count: "exact", head: true }).eq("state", "pending"),
+    auth.from("cueva_routine_publications").select("student_id", { count: "exact" }).limit(1000),
+    auth.rpc("cueva_billing_snapshot", { student: null }),
+  ]);
+  const active = students.status === "fulfilled" && !students.value.error ? students.value : null;
+  const pending = receipts.status === "fulfilled" && !receipts.value.error ? receipts.value.count : null;
+  const routineRows = publications.status === "fulfilled" && !publications.value.error ? publications.value : null;
+  let withoutRoutine: number | null = null;
+  if (active?.data && routineRows?.data && active.count === active.data.length && routineRows.count === routineRows.data.length) {
+    const assigned = new Set(routineRows.data.map(row => row.student_id));
+    withoutRoutine = active.data.filter(row => !assigned.has(row.id)).length;
+  }
+  let pendingPeriods: number | null = null;
+  if (billing.status === "fulfilled" && !billing.value.error) {
+    const snapshot = billing.value.data as Snapshot | null;
+    if (snapshot && Array.isArray(snapshot.periods)) {
+      try {
+        pendingPeriods = snapshot.periods.filter(period => BigInt(period.cents) > BigInt(period.paid)).length;
+      } catch { /* Unreadable balances are never represented as zero. */ }
+    }
+  }
+  return {
+    activeStudents: active?.count ?? null,
+    pendingPeriods,
+    pendingReceipts: pending,
+    withoutRoutine,
+  };
+}
 
 export default async function AccountPage() {
   const cfg = productConfig();
@@ -54,5 +88,6 @@ export default async function AccountPage() {
   const fullName = user.user_metadata?.full_name;
   const email = user.email ?? "Cuenta de CUEVA";
   const displayName = typeof fullName === "string" && fullName.trim() ? fullName.trim() : email;
-  return <AdminDashboard displayName={displayName} email={email} role="Administrador" logo={<BrandMark size={42} />} themePicker={<ThemePicker />} />;
+  const summary = await adminHomeSummary(auth);
+  return <AdminDashboard displayName={displayName} email={email} role="Administrador" logo={<BrandMark size={42} />} themePicker={<ThemePicker />} summary={summary} />;
 }
