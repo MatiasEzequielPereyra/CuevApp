@@ -117,6 +117,8 @@ test("cerrar el video conserva el foco de Tab entre Empuje y Tirón", async ({ p
       // navigation without the closing player stealing it back.
       await player.getByRole("button", { name: "Cerrar" }).click();
       await expect(player).toHaveCount(0);
+      // Wait for the video dialog to finish restoring focus to its exercise trigger.
+      await expect(row).toBeFocused();
       await push.focus();
       await expect(push).toBeFocused();
       // The exercise action panel stays mounted behind the player so its
