@@ -351,7 +351,7 @@ try {
     const timedPreview = pupil.getByRole("dialog", { name: "Ejercicio: Plancha" });
     const timedPanel = timedPreview.locator(".student-workout-embedded-panel");
     const timedExercisePicker = timedPanel.getByLabel("Ejercicio");
-    if (await timedExercisePicker.count()) await timedExercisePicker.selectOption(plank.id);
+    if (await timedExercisePicker.count()) await timedExercisePicker.selectOption(exercises[2].id);
     await expect(timedPanel.getByLabel("Duración (segundos)")).toBeVisible();
     await expect(timedPanel.getByLabel("Peso utilizado (kg)")).toHaveCount(0);
     await timedPanel.getByLabel("Duración (segundos)").fill("75");
