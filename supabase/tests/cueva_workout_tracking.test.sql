@@ -276,6 +276,9 @@ select throws_ok($owner_delete$select public.cueva_workout_delete(
 select throws_ok($admin_denied$select public.cueva_workout_history_admin(
  'c7300000-0000-4000-8000-000000000001','c7500000-0000-4000-8000-000000000001')$admin_denied$,
  '42501',null,'students cannot use administrator history RPCs');
+select throws_ok($audit_admin_denied$select public.cueva_workout_admin_audit_history(
+ 'c7300000-0000-4000-8000-000000000001','c7500000-0000-4000-8000-000000000001',20)$audit_admin_denied$,
+ '42501',null,'students cannot use administrator audit history RPCs');
 select is(public.cueva_workout_history('c7500000-0000-4000-8000-000000000001')->>'last_weight_kg',null,
  'history is isolated by authenticated student');
 select is((public.cueva_workout_history('c7500000-0000-4000-8000-000000000003')->>'last_weight_kg')::numeric,45::numeric,
