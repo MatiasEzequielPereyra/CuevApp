@@ -5,9 +5,10 @@ versión pública está en [cueva-gym.vercel.app](https://cueva-gym.vercel.app).
 
 ## Estado verificado — 1 de diciembre de 2026
 
-La revisión de producción se hizo sobre `2a8880f`, la versión de código
-servida por Vercel al momento de la comprobación. Supabase registra 45
-migraciones, incluidas las de historial, edición y auditoría de entrenamientos.
+Según la evidencia de producción reportada el 1 de diciembre en el PR #107,
+Vercel servía `2a8880f` y Supabase registraba 45 migraciones, incluidas las de
+historial, edición y auditoría de entrenamientos. Es una foto histórica, no una
+nueva comprobación alojada ni una afirmación sobre el despliegue vigente.
 
 - **Acceso:** ingreso por correo, invitación administrativa, registro personal,
   recuperación de contraseña y opción «Mantener sesión iniciada». El DNI se
@@ -18,10 +19,12 @@ migraciones, incluidas las de historial, edición y auditoría de entrenamientos
   entrenamientos, membresía, comprobantes y avisos.
 - **Entrenamientos:** las pruebas en producción cubrieron guardado, historial,
   edición administrativa, auditoría, borrado propio y aislamiento entre dos
-  alumnos. Editar o borrar con una revisión anterior todavía puede agotar el
-  tiempo de espera. La corrección está en curso.
+  alumnos. En esa revisión, editar o borrar con una revisión anterior podía agotar el
+  tiempo de espera. El PR #108 integra la corrección de código SQL; su aplicación
+  y aceptación en la base alojada no se verificaron en esta revisión.
 - **Avisos:** las rutinas y los comunicados tienen envío Push programado.
-  Se confirmó la recepción de una prueba individual en un celular.
+  La evidencia previa reporta la recepción de una prueba individual en un celular;
+  no se repitió la prueba de entrega.
   [Operación de avisos](docs/operations/CUEVA-STUDENT-NOTICES.md).
 
 Quedan pendientes la renovación mensual individual de membresías, el envío
