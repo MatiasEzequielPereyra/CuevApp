@@ -183,7 +183,7 @@ export function parseRoutineStructure(source: string): ParsedRoutine {
       const warmupContent = readWarmupContent(line);
       if (warmupContent) {
         // "l" is a warm-up list separator only in this explicit context.
-        const parts = warmupContent.split(/\s+l\s+/i).map(part => part.trim()).filter(Boolean);
+        const parts = warmupContent.split(/\s+(?:l|\|)\s+/i).map(part => part.trim()).filter(Boolean);
         for (const part of parts) addEntry(part, day.warmup);
       }
       continue;
