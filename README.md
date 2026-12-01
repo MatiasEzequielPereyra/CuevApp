@@ -1,26 +1,37 @@
 # CUEVA
 
-Fundación de la aplicación del gimnasio. CUEVA-001A fue aceptada e integrada en el PR #1. La página está publicada en [cueva-gym.vercel.app](https://cueva-gym.vercel.app). Ver el checkpoint para la evidencia y el siguiente encargo.
+Aplicación de CUEVA para gestionar alumnos, membresías y entrenamientos. La
+versión pública está en [cueva-gym.vercel.app](https://cueva-gym.vercel.app).
 
-## Estado del repositorio — 24/11/2026
+## Estado verificado — 1 de diciembre de 2026
 
-La [reconciliación del 24/11](docs/engineering/REPO-STATUS-2026-11-24.md)
-prevalece sobre las fotos históricas. Main verificado:
-`425e23aa3e5d28a1d2ba08c41084e5bba021f297`. CUEVA-006E (#82) y los
-ajustes de menciones (#84–#87) ya están integrados. El portal conserva cuentas,
-correo, alumnos, cuotas, pagos, vencimientos, comprobantes, rutinas y videos.
+La revisión de producción se hizo sobre `2a8880f`, la versión de código
+servida por Vercel al momento de la comprobación. Supabase registra 45
+migraciones, incluidas las de historial, edición y auditoría de entrenamientos.
 
-Quedan abiertos #75 (documentación/limpieza segura), #83 (registro personal,
-apagado por defecto) y #88 (entrenamiento). Código integrado, configuración,
-SQL aplicado y aceptación alojada son estados distintos. Producción READY y
-33 migraciones fueron reportados por el Orchestrator el 24/11; este ejecutor
-no repitió consultas alojadas. Cron, entrega Push y offline no se declaran
-operativos. La [foto del 19/11](docs/engineering/REPO-STATUS-2026-11-19.md)
-se conserva como evidencia histórica, sin autoridad sobre el estado actual.
+- **Acceso:** ingreso por correo, invitación administrativa, registro personal,
+  recuperación de contraseña y opción «Mantener sesión iniciada». El DNI se
+  usa sólo como dato opcional de la ficha.
+- **Administración:** Inicio, gestión de alumnos, cuotas, pagos, vencimientos,
+  comprobantes, catálogo, videos, edición y publicación de rutinas.
+- **Portal del alumno:** rutinas asignadas, registro e historial de
+  entrenamientos, membresía, comprobantes y avisos.
+- **Entrenamientos:** las pruebas en producción cubrieron guardado, historial,
+  edición administrativa, auditoría, borrado propio y aislamiento entre dos
+  alumnos. Editar o borrar con una revisión anterior todavía puede agotar el
+  tiempo de espera. La corrección está en curso.
+- **Avisos:** las rutinas y los comunicados tienen envío Push programado.
+  Se confirmó la recepción de una prueba individual en un celular.
+  [Operación de avisos](docs/operations/CUEVA-STUDENT-NOTICES.md).
+
+Quedan pendientes la renovación mensual individual de membresías, el envío
+programado de recordatorios de cuotas y el uso de rutinas sin conexión.
+Los informes del 19 y 24 de noviembre son referencias históricas.
+[PR y estado de revisión](https://github.com/MatiasEzequielPereyra/CuevApp/pulls).
 
 ## Orden de lectura
 
-1. [Checkpoint y límites actuales](docs/engineering/checkpoint.md).
+1. [Checkpoint e historial de entregas](docs/engineering/checkpoint.md).
 2. [Encargo CUEVA-001A](docs/engineering/CUEVA-001A-task.md), complementado por la instrucción posterior de continuar localmente sin nuevos accesos a Supabase o Mozilla.
 3. [Especificación vigente de cuotas, vencimientos, comprobantes y notificaciones](docs/product/CUEVA-FINANZAS-COMPROBANTES-NOTIFICACIONES-V1.md).
 4. [Contexto funcional maestro e histórico](docs/product/CUEVA-MASTER-PRODUCT-CONTEXT-V1.md).
@@ -34,7 +45,8 @@ el contexto y el protocolo general. El ejecutor no publica, integra ni despliega
 
 ## Desarrollo local
 
-Usar Node 22.14.0 y npm 10.9.2. No se requiere `.env`, cuenta ni credenciales.
+Usar Node 22.14.0 y npm 10.9.2. La interfaz base se puede iniciar sin `.env` ni
+cuentas. Los recorridos autenticados usan las pruebas de Supabase local.
 
 ```sh
 npm ci
@@ -48,7 +60,7 @@ solo en loopback. Para ejecutar el build de producción: `npm run build` y luego
 ## Verificación
 
 ```sh
-npx playwright install chromium
+npx playwright install chromium webkit
 npm run verify
 npm audit --audit-level=critical
 npm run verify:sources
@@ -70,12 +82,9 @@ La [comparación del logo](evidence/logo-comparison.html) se abre como HTML loca
 - `docs`: fuentes originales, procedencia, decisiones, backlog y checkpoint.
 - `evidence`: comparación y resultados de esta entrega; `runs/` es salida temporal.
 
-## Alcance y decisiones abiertas
+## Operación
 
-El acceso usa correo obligatorio, invitación administrativa y contraseña elegida
-por el alumno. El DNI es opcional en la ficha administrativa. Las invitaciones
-se envían mediante el SMTP de Brevo configurado en Supabase.
-
-El backlog registra los pendientes de operación y producto. La activación alojada
-de CUEVA-005, el registro de entrenamientos y la lectura de rutinas sin conexión
-siguen pendientes. El SVG de la marca es la reconstrucción aceptada para la fundación.
+Supabase gestiona Auth, datos y archivos privados. Vercel publica la aplicación
+desde `main`. El [backlog](docs/engineering/backlog.md) registra el trabajo
+pendiente y el [protocolo](docs/engineering/ORCHESTRATOR-CUEVA-V2.md) describe
+la revisión y publicación.
