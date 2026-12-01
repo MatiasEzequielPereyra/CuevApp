@@ -125,6 +125,106 @@ function parseExerciseLine(raw: string): RoutineExerciseLine {
   };
 }
 
+
+
+export type RoutinePrescription = {
+  raw: string;
+  sets: number | null;
+  reps: number | null;
+  duration: { value: number; unit: "seconds" | "minutes" } | null;
+  weight: { value: number; unit: "kg" } | null;
+  rest: { value: number; unit: "seconds" | "minutes" } | null;
+  interval: { value: number; unit: "seconds" | "minutes" } | null;
+  toFailure: boolean;
+  laterality: "per_leg" | "per_arm" | "per_side" | null;
+  instructions: string;
+};
+
+function parseTimeValue(value: string, unit: string): { value: number; unit: "seconds" | "minutes" } {
+  const normalizedUnit = unit.toLocaleLowerCase("es");
+  const isMinutes = /^(?:m|min|mins|minuto|minutos)$/.test(normalizedUnit);
+  return { value: Number(value.replace(",", ".")), unit: isMinutes ? "minutes" : "seconds" };
+}
+
+/**
+ * Extracts common training prescription fields without changing the source.
+ * Ambiguous or unsupported wording remains in instructions for coach review.
+ */
+export function parseRoutinePrescription(raw: string): RoutinePrescription {
+  let remaining = raw;
+  let sets: number | null = null;
+  let reps: number | null = null;
+  let duration: RoutinePrescription["duration"] = null;
+  let weight: RoutinePrescription["weight"] = null;
+  let rest: RoutinePrescription["rest"] = null;
+  let interval: RoutinePrescription["interval"] = null;
+  let toFailure = false;
+  let laterality: RoutinePrescription["laterality"] = null;
+
+  const durationMatch = remaining.match(/\b(\d+(?:[.,]\d+)?)\s*(seg(?:undos?)?|s|min(?:utos?)?)\b/i);
+  const setRepMatch = remaining.match(/\b(\d+)\s*[x×]\s*(\d+)\b/i);
+  if (durationMatch && setRepMatch && durationMatch.index !== undefined && setRepMatch.index !== undefined) {
+    const durationEnd = durationMatch.index + durationMatch[0].length;
+    if (durationMatch.index <= setRepMatch.index && durationEnd >= setRepMatch.index) {
+      sets = Number(setRepMatch[1]);
+      duration = parseTimeValue(durationMatch[1]!, durationMatch[2]!);
+      remaining = remaining.replace(durationMatch[0], " ").replace(setRepMatch[0], " ");
+    } else {
+      sets = Number(setRepMatch[1]);
+      reps = Number(setRepMatch[2]);
+      remaining = remaining.replace(setRepMatch[0], " ");
+      duration = parseTimeValue(durationMatch[1]!, durationMatch[2]!);
+      remaining = remaining.replace(durationMatch[0], " ");
+    }
+  } else if (setRepMatch) {
+    sets = Number(setRepMatch[1]);
+    reps = Number(setRepMatch[2]);
+    remaining = remaining.replace(setRepMatch[0], " ");
+  } else if (durationMatch) {
+    duration = parseTimeValue(durationMatch[1]!, durationMatch[2]!);
+    remaining = remaining.replace(durationMatch[0], " ");
+  }
+
+  const weightMatch = remaining.match(/\b(?:con\s*)?(\d+(?:[.,]\d+)?)\s*(kg|kilos?)\b/i);
+  if (weightMatch) {
+    weight = { value: Number(weightMatch[1]!.replace(",", ".")), unit: "kg" };
+    remaining = remaining.replace(weightMatch[0], " ");
+  }
+
+  const intervalMatch = remaining.match(/\bcada\s+(\d+(?:[.,]\d+)?)\s*(seg(?:undos?)?|s|min(?:utos?)?)\b/i);
+  if (intervalMatch) {
+    interval = parseTimeValue(intervalMatch[1]!, intervalMatch[2]!);
+    remaining = remaining.replace(intervalMatch[0], " ");
+  }
+
+  const restMatch = remaining.match(/\b(?:descanso|pausa|rest)\s*(?:de\s*)?(\d+(?:[.,]\d+)?)\s*(seg(?:undos?)?|s|min(?:utos?)?)\b/i);
+  if (restMatch) {
+    rest = parseTimeValue(restMatch[1]!, restMatch[2]!);
+    remaining = remaining.replace(restMatch[0], " ");
+  }
+
+  if (/\b(?:al\s+)?fallo\b/i.test(remaining)) {
+    toFailure = true;
+    remaining = remaining.replace(/\b(?:al\s+)?fallo\b/ig, " ");
+  }
+
+  if (/\bx\s*(?:pierna|piernas)\b/i.test(remaining)) {
+    laterality = "per_leg";
+    remaining = remaining.replace(/\bx\s*(?:pierna|piernas)\b/ig, " ");
+  } else if (/\bx\s*(?:brazo|brazos)\b/i.test(remaining)) {
+    laterality = "per_arm";
+    remaining = remaining.replace(/\bx\s*(?:brazo|brazos)\b/ig, " ");
+  } else if (/\bx\s*(?:lado|lados)\b/i.test(remaining)) {
+    laterality = "per_side";
+    remaining = remaining.replace(/\bx\s*(?:lado|lados)\b/ig, " ");
+  }
+
+  return {
+    raw, sets, reps, duration, weight, rest, interval, toFailure, laterality,
+    instructions: remaining.replace(/\s+/g, " ").replace(/^[\s,;|:+-]+|[\s,;|:+-]+$/g, "").trim(),
+  };
+}
+
 /**
  * Parses only the outer routine structure. It does not yet infer sets/reps,
  * weights, rest, failure or exercise identity; those are later parser stages.
