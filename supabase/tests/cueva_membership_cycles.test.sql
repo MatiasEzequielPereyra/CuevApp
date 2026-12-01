@@ -29,8 +29,19 @@ grant select on cycle_test_ids to authenticated;
 
 select set_config('request.jwt.claim.sub','f7200000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claims',jsonb_build_object('sub','f7200000-0000-4000-8000-000000000001','role','authenticated','session_id','f7300000-0000-4000-8000-000000000001')::text,true);
+-- Migration CI seeds a real historical price for its legacy receipt fixture.
+-- Temporarily move applicable price versions beyond the test clock only in
+-- this rolled-back test transaction. Preserve IDs, foreign keys and cents.
+create temp table cycle_test_saved_prices as
+select id,effective_month from public.cueva_prices
+where effective_month <= date_trunc('month',now() at time zone 'America/Argentina/Buenos_Aires')::date;
+update public.cueva_prices p set effective_month = (saved.effective_month + interval '10000 years')::date
+from cycle_test_saved_prices saved where p.id = saved.id;
 select throws_ok($q$select cueva_private.membership_prepare_cycle('f7100000-0000-4000-8000-000000000001'::uuid,null)$q$,'P0001',null,'missing price creates no quota');
 select is((select count(*)::integer from public.cueva_periods where student_id='f7100000-0000-4000-8000-000000000001'),0,'no quota after missing price');
+-- Restore fixture price versions before testing real ledger operations.
+update public.cueva_prices p set effective_month = saved.effective_month
+from cycle_test_saved_prices saved where p.id = saved.id;
 set local role authenticated;
 select is(public.cueva_billing_write('f7400000-0000-4000-8000-000000000001',jsonb_build_object('kind','price','month',to_char((now() at time zone 'America/Argentina/Buenos_Aires')::date,'YYYY-MM'),'cents','10000')),'f7400000-0000-4000-8000-000000000001'::uuid,'admin configures price');
 select throws_ok($q$select cueva_private.membership_prepare_cycle('f7100000-0000-4000-8000-000000000001'::uuid,null)$q$,'42501',null,'private function not exposed even to admin');
