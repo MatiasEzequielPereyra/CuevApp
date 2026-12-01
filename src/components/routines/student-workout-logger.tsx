@@ -119,6 +119,7 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
   const confirmationDialog = useRef<HTMLDialogElement>(null);
   const confirmationCancel = useRef<HTMLButtonElement>(null);
   const historyToggle = useRef<HTMLButtonElement>(null);
+  const confirmationTrigger = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     if (!confirmationEntry) return;
     const dialog = confirmationDialog.current;
@@ -323,6 +324,13 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
     setError("");
   }
 
+  function cancelHistoryDeletion() {
+    if (busy.current) return;
+    confirmationDialog.current?.close();
+    setConfirmationEntry(null);
+    confirmationTrigger.current?.focus({ preventScroll: true });
+  }
+
   async function deleteHistoryEntry(entry: HistoryEntry) {
     if (busy.current || saving) return;
     busy.current = true;
@@ -339,6 +347,7 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "No pudimos eliminar el registro.");
       if (editingEntry?.id === entry.id) setEditingEntry(null);
+      confirmationDialog.current?.close();
       setConfirmationEntry(null);
       setMessage("Registro eliminado.");
       await loadHistory(0);
@@ -502,7 +511,7 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
                         {(studentId || entry.tracking_mode === activeTrackingMode) && (
                           <button type="button" disabled={saving} onClick={() => beginEdit(entry)}>Editar</button>
                         )}
-                        {!studentId && <button type="button" className="student-workout-history-delete" disabled={saving} onClick={() => { setError(""); setConfirmationEntry(entry); }}>Eliminar</button>}
+                        {!studentId && <button type="button" className="student-workout-history-delete" disabled={saving} onClick={event => { confirmationTrigger.current = event.currentTarget; setError(""); setConfirmationEntry(entry); }}>Eliminar</button>}
                       </div>
                     </li>
                   ))}
@@ -539,10 +548,10 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
       {confirmationEntry && typeof document !== "undefined" && createPortal(
         <dialog ref={confirmationDialog} className="workout-delete-overlay" role="alertdialog" aria-modal="true"
           aria-labelledby={id + "-delete-title"} aria-describedby={id + "-delete-description"}
-          onCancel={event => { event.preventDefault(); event.stopPropagation(); if (!busy.current) setConfirmationEntry(null); }}
+          onCancel={event => { event.preventDefault(); event.stopPropagation(); cancelHistoryDeletion(); }}
           onPointerDown={event => event.stopPropagation()}
           onKeyDown={event => event.stopPropagation()}
-          onClick={event => { event.stopPropagation(); if (event.target === event.currentTarget && !busy.current) setConfirmationEntry(null); }}>
+          onClick={event => { event.stopPropagation(); if (event.target === event.currentTarget) cancelHistoryDeletion(); }}>
           <section className="workout-delete-dialog">
             <div className="workout-delete-icon" aria-hidden="true">!</div>
             <p className="workout-delete-eyebrow">HISTORIAL DE ENTRENAMIENTO</p>
@@ -550,7 +559,7 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
             <p id={id + "-delete-description"}>Esta acción eliminará el resultado seleccionado del historial y no se puede deshacer.</p>
             {error && <p role="alert" className="workout-delete-error">{error}</p>}
             <div className="workout-delete-actions">
-              <button ref={confirmationCancel} type="button" className="workout-delete-cancel" disabled={saving} onClick={() => setConfirmationEntry(null)}>Cancelar</button>
+              <button ref={confirmationCancel} type="button" className="workout-delete-cancel" disabled={saving} onClick={cancelHistoryDeletion}>Cancelar</button>
               <button type="button" className="workout-delete-confirm" disabled={saving} onClick={() => void deleteHistoryEntry(confirmationEntry)}>
                 {saving ? "Eliminando…" : "Sí, eliminar"}
               </button>
