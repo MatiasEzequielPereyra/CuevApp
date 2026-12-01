@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   normalizeExerciseName,
+  parseRoutinePrescription,
   parseRoutineStructure,
   resolveExerciseReference,
 } from "../src/lib/routines/interpreter.ts";
@@ -132,4 +133,39 @@ test("uses pipe as a warm-up separator only inside the warm-up section", () => {
     "plancha",
   ]);
   assert.equal(parsed.days[0].sections[0].entries[0].raw, "Banco plano | 4x8");
+});
+
+
+test("extracts sets, reps, weight, rest, failure and laterality", () => {
+  const parsed = parseRoutinePrescription("Estocadas búlgaras OH 4x8 con 20kg x pierna al fallo descanso 90seg");
+  assert.equal(parsed.sets, 4);
+  assert.equal(parsed.reps, 8);
+  assert.deepEqual(parsed.weight, { value: 20, unit: "kg" });
+  assert.deepEqual(parsed.rest, { value: 90, unit: "seconds" });
+  assert.equal(parsed.toFailure, true);
+  assert.equal(parsed.laterality, "per_leg");
+  assert.equal(parsed.instructions, "Estocadas búlgaras OH");
+});
+
+test("interprets timed rounds such as 3x45seg as duration, not repetitions", () => {
+  const parsed = parseRoutinePrescription("Plancha 3x45seg");
+  assert.equal(parsed.sets, 3);
+  assert.equal(parsed.reps, null);
+  assert.deepEqual(parsed.duration, { value: 45, unit: "seconds" });
+  assert.equal(parsed.instructions, "Plancha");
+});
+
+test("keeps interval cadence separate from rest and supports minute units", () => {
+  const parsed = parseRoutinePrescription("Peso muerto 4x4 cada 2 min descanso 3min");
+  assert.equal(parsed.sets, 4);
+  assert.equal(parsed.reps, 4);
+  assert.deepEqual(parsed.interval, { value: 2, unit: "minutes" });
+  assert.deepEqual(parsed.rest, { value: 3, unit: "minutes" });
+});
+
+test("preserves unrecognized prescription wording for coach review", () => {
+  const parsed = parseRoutinePrescription("ChinUps BANDA 3x6 controlando la bajada");
+  assert.equal(parsed.sets, 3);
+  assert.equal(parsed.reps, 6);
+  assert.equal(parsed.instructions, "ChinUps BANDA controlando la bajada");
 });
