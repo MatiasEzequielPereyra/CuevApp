@@ -1,8 +1,8 @@
 /**
- * Shared exercise-catalog matching primitives for the routine interpreter.
+ * Shared exercise-catalog matching and structural parsing primitives.
  *
- * This module deliberately does not create exercises or guess fuzzy matches:
- * callers must present missing/ambiguous references for coach confirmation.
+ * Parsing is deliberately conservative: it preserves source text, never
+ * invents exercises, and keeps uncertain separators attached to their line.
  */
 export type RoutineExerciseCandidate = {
   id: string;
@@ -14,6 +14,40 @@ export type ExerciseResolution =
   | { status: "matched"; exerciseId: string; matchedBy: "name" | "alias"; candidateIds: string[] }
   | { status: "ambiguous"; exerciseId: null; matchedBy: null; candidateIds: string[] }
   | { status: "missing"; exerciseId: null; matchedBy: null; candidateIds: [] };
+
+export type RoutineProgressionLine = {
+  week: number;
+  prescription: string;
+  raw: string;
+};
+
+export type RoutineExerciseLine = {
+  raw: string;
+  /** Names separated by "+" are kept together as one paired/grouped entry. */
+  exerciseNames: string[];
+  progressions: RoutineProgressionLine[];
+};
+
+export type RoutineSection = {
+  label: string;
+  entries: RoutineExerciseLine[];
+};
+
+export type RoutineDay = {
+  label: string;
+  warmup: RoutineExerciseLine[];
+  sections: RoutineSection[];
+  /** Lines that could not safely be assigned to warm-up or a lettered section. */
+  notes: string[];
+};
+
+export type ParsedRoutine = {
+  days: RoutineDay[];
+  /** Content before the first explicit day heading. */
+  preamble: string[];
+  /** Original input is retained for faithful free-text rendering and review. */
+  source: string;
+};
 
 /** Normalizes accents, case, punctuation and whitespace for catalog comparisons. */
 export function normalizeExerciseName(value: string): string {
@@ -56,4 +90,122 @@ export function resolveExerciseReference(
     matchedBy: canonical.length > 0 ? "name" : "alias",
     candidateIds,
   };
+}
+
+function isDayHeading(line: string): boolean {
+  return /^d[ií]a\s+\d+\b/i.test(line.trim());
+}
+
+function isWarmupLine(line: string): boolean {
+  return /^(?:eec|ec|entrada\s+en\s+calor)\b\s*[:：-]?/i.test(line.trim());
+}
+
+function readWarmupContent(line: string): string {
+  return line.trim().replace(/^(?:eec|ec|entrada\s+en\s+calor)\b\s*[:：-]?\s*/i, "");
+}
+
+function readSectionHeading(line: string): { label: string; content: string } | null {
+  const match = line.trim().match(/^([A-Z])\s*[.)\-:]\s*(.*)$/i);
+  if (!match) return null;
+  return { label: match[1]!.toUpperCase(), content: match[2]!.trim() };
+}
+
+function parseProgression(line: string): RoutineProgressionLine | null {
+  const match = line.trim().match(/^semana\s+(\d+)\s*(?:[l|:=-]\s*)?(.*)$/i);
+  if (!match) return null;
+  return { week: Number(match[1]), prescription: match[2]!.trim(), raw: line.trim() };
+}
+
+/** Splits only explicit "+" pairings; other separators remain contextual. */
+function parseExerciseLine(raw: string): RoutineExerciseLine {
+  return {
+    raw: raw.trim(),
+    exerciseNames: raw.split(/\s+\+\s+/).map(part => part.trim()).filter(Boolean),
+    progressions: [],
+  };
+}
+
+/**
+ * Parses only the outer routine structure. It does not yet infer sets/reps,
+ * weights, rest, failure or exercise identity; those are later parser stages.
+ * The original lines and source are preserved so callers can always review.
+ */
+export function parseRoutineStructure(source: string): ParsedRoutine {
+  const result: ParsedRoutine = { days: [], preamble: [], source };
+  let currentDay: RoutineDay | null = null;
+  let currentSection: RoutineSection | null = null;
+  let lastEntry: RoutineExerciseLine | null = null;
+
+  const ensureDay = (): RoutineDay => {
+    if (currentDay) return currentDay;
+    currentDay = { label: "Día 1", warmup: [], sections: [], notes: [] };
+    result.days.push(currentDay);
+    return currentDay;
+  };
+
+  const addEntry = (raw: string, target: RoutineExerciseLine[]): void => {
+    const progression = parseProgression(raw);
+    if (progression && lastEntry) {
+      lastEntry.progressions.push(progression);
+      return;
+    }
+    const entry = parseExerciseLine(raw);
+    target.push(entry);
+    lastEntry = entry;
+  };
+
+  for (const originalLine of source.split(/\r?\n/)) {
+    const line = originalLine.trim();
+    if (!line) continue;
+
+    if (isDayHeading(line)) {
+      currentDay = { label: line.replace(/\s+/g, " "), warmup: [], sections: [], notes: [] };
+      result.days.push(currentDay);
+      currentSection = null;
+      lastEntry = null;
+      continue;
+    }
+
+    if (!currentDay) {
+      if (isWarmupLine(line) || readSectionHeading(line)) ensureDay();
+      else {
+        result.preamble.push(line);
+        continue;
+      }
+    }
+
+    const day = ensureDay();
+    if (isWarmupLine(line)) {
+      currentSection = null;
+      const warmupContent = readWarmupContent(line);
+      if (warmupContent) {
+        // "l" is a warm-up list separator only in this explicit context.
+        const parts = warmupContent.split(/\s+l\s+/i).map(part => part.trim()).filter(Boolean);
+        for (const part of parts) addEntry(part, day.warmup);
+      }
+      continue;
+    }
+
+    const heading = readSectionHeading(line);
+    if (heading) {
+      currentSection = { label: heading.label, entries: [] };
+      day.sections.push(currentSection);
+      lastEntry = null;
+      if (heading.content) addEntry(heading.content, currentSection.entries);
+      continue;
+    }
+
+    if (currentSection) {
+      addEntry(line, currentSection.entries);
+    } else {
+      const progression = parseProgression(line);
+      if (progression && lastEntry) lastEntry.progressions.push(progression);
+      else {
+        day.notes.push(line);
+        lastEntry = null;
+      }
+    }
+  }
+
+  return result;
 }
