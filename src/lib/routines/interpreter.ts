@@ -194,7 +194,7 @@ export function parseRoutineStructure(source: string): ParsedRoutine {
       warmupActive = false;
       currentSection = { label: heading.label, entries: [] };
       day.sections.push(currentSection);
-      lastEntry = null;
+      lastEntry.current = null;
       if (heading.content) addEntry(heading.content, currentSection.entries);
       continue;
     }
@@ -208,7 +208,7 @@ export function parseRoutineStructure(source: string): ParsedRoutine {
       if (progression && lastEntry.current) lastEntry.current.progressions.push(progression);
       else {
         day.notes.push(line);
-        lastEntry = null;
+        lastEntry.current = null;
       }
     }
   }
