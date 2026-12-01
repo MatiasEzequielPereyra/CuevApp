@@ -164,8 +164,8 @@ export function parseRoutinePrescription(raw: string): RoutinePrescription {
   const durationMatch = remaining.match(/\b(\d+(?:[.,]\d+)?)\s*(seg(?:undos?)?|s|min(?:utos?)?)\b/i);
   const setRepMatch = remaining.match(/\b(\d+)\s*[x×]\s*(\d+)\b/i);
   if (durationMatch && setRepMatch && durationMatch.index !== undefined && setRepMatch.index !== undefined) {
-    const durationEnd = durationMatch.index + durationMatch[0].length;
-    if (durationMatch.index <= setRepMatch.index && durationEnd >= setRepMatch.index) {
+    const setRepEnd = setRepMatch.index + setRepMatch[0].length;
+    if (durationMatch.index >= setRepMatch.index && durationMatch.index < setRepEnd) {
       sets = Number(setRepMatch[1]);
       duration = parseTimeValue(durationMatch[1]!, durationMatch[2]!);
       remaining = remaining.replace(durationMatch[0], " ").replace(setRepMatch[0], " ");
