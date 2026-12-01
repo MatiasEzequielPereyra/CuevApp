@@ -115,6 +115,7 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
   const [historyState, setHistoryState] = useState<{ exerciseId: string; history: WorkoutHistory | null }>({ exerciseId, history: null });
   const history = historyState.exerciseId === exerciseId ? historyState.history : null;
   const [editingEntry, setEditingEntry] = useState<HistoryEntry | null>(null);
+  const [confirmationEntry, setConfirmationEntry] = useState<HistoryEntry | null>(null);
   // Administrators edit the historical record's own tracking mode, even when
   // the exercise catalog mode has changed since that record was created.
   const activeTrackingMode = studentId
@@ -313,7 +314,6 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
 
   async function deleteHistoryEntry(entry: HistoryEntry) {
     if (busy.current || saving) return;
-    if (!window.confirm("¿Eliminar este registro del historial?")) return;
     busy.current = true;
     setSaving(true);
     setMessage("");
@@ -328,6 +328,7 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "No pudimos eliminar el registro.");
       if (editingEntry?.id === entry.id) setEditingEntry(null);
+      setConfirmationEntry(null);
       setMessage("Registro eliminado.");
       await loadHistory(0);
       window.dispatchEvent(new CustomEvent("cueva-workout-updated", { detail: { exerciseId } }));
@@ -487,7 +488,7 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
                         {(studentId || entry.tracking_mode === activeTrackingMode) && (
                           <button type="button" disabled={saving} onClick={() => beginEdit(entry)}>Editar</button>
                         )}
-                        {!studentId && <button type="button" className="student-workout-history-delete" disabled={saving} onClick={() => void deleteHistoryEntry(entry)}>Eliminar</button>}
+                        {!studentId && <button type="button" className="student-workout-history-delete" disabled={saving} onClick={() => setConfirmationEntry(entry)}>Eliminar</button>}
                       </div>
                     </li>
                   ))}
@@ -521,6 +522,25 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
       </button>
       )}
       {embedded ? panelContent : expanded && panelPosition && typeof document !== "undefined" ? createPortal(panelContent, document.body) : null}
+      {confirmationEntry && typeof document !== "undefined" && createPortal(
+        <div className="workout-delete-overlay" onMouseDown={event => {
+          if (event.target === event.currentTarget && !saving) setConfirmationEntry(null);
+        }}>
+          <section className="workout-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby={id + "-delete-title"} aria-describedby={id + "-delete-description"}>
+            <div className="workout-delete-icon" aria-hidden="true">!</div>
+            <p className="workout-delete-eyebrow">HISTORIAL DE ENTRENAMIENTO</p>
+            <h2 id={id + "-delete-title"}>¿Eliminar este registro?</h2>
+            <p id={id + "-delete-description"}>Esta acción eliminará el resultado seleccionado del historial y no se puede deshacer.</p>
+            <div className="workout-delete-actions">
+              <button type="button" className="workout-delete-cancel" disabled={saving} onClick={() => setConfirmationEntry(null)}>Cancelar</button>
+              <button type="button" className="workout-delete-confirm" disabled={saving} onClick={() => void deleteHistoryEntry(confirmationEntry)}>
+                {saving ? "Eliminando…" : "Sí, eliminar"}
+              </button>
+            </div>
+          </section>
+        </div>,
+        document.body
+      )}
     </section>
   );
 }
