@@ -85,3 +85,38 @@ los contratos anteriores; no confundir el resultado de helpers con aceptación.
 Skills seleccionadas: cueva-architecture, cueva-finance,
 cueva-supabase-security, cueva-feature-development, cueva-acceptance-audit,
 cueva-release. Fuentes: `.agents/skills/` y código del SHA base.
+
+## FIN-001B1 — Apertura y eventos de liquidación (candidato)
+
+Base de integración: `ed1ff42ccd883f75c7d91a02f4dd60805ff1fa26`. Se conserva la rama de FIN-001.
+Se agrega una identidad privada por cuota y predecesor, con una sola raíz y
+un solo sucesor por ciclo. No se altera UNIQUE(student_id,month), los
+escritores ni los lectores anteriores. La apertura interna usa actor real,
+sesión admin o propiedad de alumno, alumno activo, precio vigente congelado,
+lock común y predecesor esperado. Repetir el predecesor devuelve la misma
+cuota aun después de su pago. Sin precio, historial anterior no conciliado
+o colisión mensual no se crea deuda.
+
+Los eventos de liquidación se agregan por triggers bajo la misma transacción
+del ledger, solo para períodos explícitamente vinculados. Una cuota parcial
+no crea vigencia; el cierre usa la fecha efectiva máxima de sus pagos no
+anulados. Las anulaciones reabren el ciclo sin borrar evidencia. Una
+reconfirmación con sucesor ya existente conserva el pago, registra revisión
+requerida y bloquea nuevas obligaciones; no reescribe períodos posteriores.
+El primer acceso a datos históricos aún requiere una transición explícita.
+
+No se expone ninguna RPC nueva a roles API y no hay backfill. Por ello
+la UI y el flujo actual siguen sin crear ciclos; los triggers ignoran
+todos los períodos históricos no vinculados. Pendiente B2: autorización
+de exposición de apertura, integración de comprobantes (incluido período
+futuro), lectores compatibles, evitar escrituras manuales incompatibles,
+corrección administrativa auditada y resolución explícita de conciliación.
+La unicidad mensual se conserva hasta demostrar una estrategia compatible
+con los lectores y los datos alojados; una colisión falla de forma segura.
+No confundir este incremento con renovación automática disponible al alumno.
+
+Pruebas candidatas: 56 aserciones pgTAP dirigidas, incluyendo permisos,
+precio, idempotencia, parcial/exceso, fecha futura, liquidación, anulación,
+renovación anticipada y conciliación con sucesor. CI exacta pendiente.
+No se ejecutó PostgreSQL local en este entorno ni se realizaron operaciones
+alojadas. No avanzar a C/D antes de cerrar B y su auditoría.

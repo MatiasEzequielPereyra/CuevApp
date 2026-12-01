@@ -193,7 +193,7 @@ export async function PATCH(req: Request) {
   });
   if (error) {
     if (error.code === "42501") return reply({ message: "No tenés permiso para editar este registro." }, 403);
-    if (error.code === "40001") return reply({ message: "El registro cambió desde que abriste el historial. Actualizalo e intentá nuevamente." }, 409);
+    if (error.code === "PT409" || error.code === "40001") return reply({ message: "El registro cambió desde que abriste el historial. Actualizalo e intentá nuevamente." }, 409);
     if (error.code === "22023" || error.code === "23514") return reply({ message: "Revisá el peso, la duración y las series." }, 400);
     return reply({ message: "No pudimos actualizar el registro." }, 503);
   }
@@ -218,7 +218,7 @@ export async function DELETE(req: Request) {
   });
   if (error) {
     if (error.code === "42501") return reply({ message: "No tenés permiso para eliminar este registro." }, 403);
-    if (error.code === "40001") return reply({ message: "El registro cambió. Actualizá el historial e intentá nuevamente." }, 409);
+    if (error.code === "PT409" || error.code === "40001") return reply({ message: "El registro cambió. Actualizá el historial e intentá nuevamente." }, 409);
     if (error.code === "22023") return reply({ message: "El registro seleccionado no es válido." }, 400);
     return reply({ message: "No pudimos eliminar el registro." }, 503);
   }
