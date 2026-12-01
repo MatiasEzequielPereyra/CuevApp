@@ -52,7 +52,7 @@ export function resolveExerciseReference(
   }
   return {
     status: "matched",
-    exerciseId: candidateIds[0],
+    exerciseId: candidateIds[0]!,
     matchedBy: canonical.length > 0 ? "name" : "alias",
     candidateIds,
   };
