@@ -134,6 +134,7 @@ export function parseRoutineStructure(source: string): ParsedRoutine {
   const result: ParsedRoutine = { days: [], preamble: [], source };
   let currentDay: RoutineDay | null = null;
   let currentSection: RoutineSection | null = null;
+  let warmupActive = false;
   let lastEntry: RoutineExerciseLine | null = null;
 
   const ensureDay = (): RoutineDay => {
@@ -162,6 +163,7 @@ export function parseRoutineStructure(source: string): ParsedRoutine {
       currentDay = { label: line.replace(/\s+/g, " "), warmup: [], sections: [], notes: [] };
       result.days.push(currentDay);
       currentSection = null;
+      warmupActive = false;
       lastEntry = null;
       continue;
     }
@@ -177,6 +179,7 @@ export function parseRoutineStructure(source: string): ParsedRoutine {
     const day = ensureDay();
     if (isWarmupLine(line)) {
       currentSection = null;
+      warmupActive = true;
       const warmupContent = readWarmupContent(line);
       if (warmupContent) {
         // "l" is a warm-up list separator only in this explicit context.
@@ -188,6 +191,7 @@ export function parseRoutineStructure(source: string): ParsedRoutine {
 
     const heading = readSectionHeading(line);
     if (heading) {
+      warmupActive = false;
       currentSection = { label: heading.label, entries: [] };
       day.sections.push(currentSection);
       lastEntry = null;
@@ -197,6 +201,8 @@ export function parseRoutineStructure(source: string): ParsedRoutine {
 
     if (currentSection) {
       addEntry(line, currentSection.entries);
+    } else if (warmupActive) {
+      addEntry(line, day.warmup);
     } else {
       const progression = parseProgression(line);
       if (progression && lastEntry) lastEntry.progressions.push(progression);
