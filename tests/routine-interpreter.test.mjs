@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeExerciseName, resolveExerciseReference } from "../src/lib/routines/interpreter.ts";
+import {
+  normalizeExerciseName,
+  parseRoutineStructure,
+  resolveExerciseReference,
+} from "../src/lib/routines/interpreter.ts";
 
 const catalog = [
   { id: "bench", name: "Banco plano con barra", aliases: ["press banca barra", "bench press"] },
@@ -37,4 +41,65 @@ test("returns missing for unknown or empty references without fuzzy guessing", (
   assert.deepEqual(resolveExerciseReference("   ", catalog), {
     status: "missing", exerciseId: null, matchedBy: null, candidateIds: [],
   });
+});
+
+test("parses day headings, warm-up abbreviation and lettered sections", () => {
+  const source = [
+    "Día 1",
+    "Eec: movilidad de cadera l plancha 3x30seg",
+    "A. Banco plano con barra",
+    "B. Press militar",
+    "Día 2",
+    "A. Sentadilla con barra",
+  ].join("\n");
+  const parsed = parseRoutineStructure(source);
+
+  assert.equal(parsed.days.length, 2);
+  assert.equal(parsed.days[0].label, "Día 1");
+  assert.deepEqual(parsed.days[0].warmup.map(entry => entry.raw), [
+    "movilidad de cadera",
+    "plancha 3x30seg",
+  ]);
+  assert.equal(parsed.days[0].sections[0].label, "A");
+  assert.equal(parsed.days[0].sections[0].entries[0].raw, "Banco plano con barra");
+  assert.equal(parsed.days[0].sections[1].label, "B");
+  assert.equal(parsed.days[1].sections[0].entries[0].raw, "Sentadilla con barra");
+  assert.equal(parsed.source, source);
+});
+
+test("keeps plus-connected exercises together as one paired entry", () => {
+  const parsed = parseRoutineStructure("Día 1\nA. Press militar + vuelos laterales");
+  assert.deepEqual(parsed.days[0].sections[0].entries[0].exerciseNames, [
+    "Press militar",
+    "vuelos laterales",
+  ]);
+  assert.equal(parsed.days[0].sections[0].entries.length, 1);
+});
+
+test("attaches weekly progressions to the preceding exercise without splitting on l", () => {
+  const parsed = parseRoutineStructure([
+    "Día 1",
+    "A. Banco plano con barra",
+    "SEMANA 1 l 4x4",
+    "SEMANA 2 l 4x5",
+    "SEMANA 3 l 4x6",
+    "B. Press militar",
+  ].join("\n"));
+  const exercise = parsed.days[0].sections[0].entries[0];
+
+  assert.equal(exercise.raw, "Banco plano con barra");
+  assert.deepEqual(exercise.progressions.map(item => ({
+    week: item.week,
+    prescription: item.prescription,
+  })), [
+    { week: 1, prescription: "4x4" },
+    { week: 2, prescription: "4x5" },
+    { week: 3, prescription: "4x6" },
+  ]);
+  assert.equal(parsed.days[0].sections[1].entries[0].raw, "Press militar");
+});
+
+test("preserves unclassified lines as day notes instead of discarding them", () => {
+  const parsed = parseRoutineStructure("Día 1\nRealizar movilidad antes de comenzar");
+  assert.deepEqual(parsed.days[0].notes, ["Realizar movilidad antes de comenzar"]);
 });
