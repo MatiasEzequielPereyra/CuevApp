@@ -127,7 +127,7 @@ select is((public.cueva_workout_update(
  'replaying the same update is idempotent');
 select throws_ok($stale_update$select public.cueva_workout_update(
  'c8100000-0000-4000-8000-000000000001',1,'quick','weight',80,null,'[]'::jsonb)$stale_update$,
- '40001',null,'stale workout edits are rejected');
+ 'PT409',null,'stale workout edits use the application conflict code');
 
 select is(jsonb_array_length(public.cueva_workout_record(
  'c8100000-0000-4000-8000-000000000002','c7600000-0000-4000-8000-000000000002',
@@ -200,7 +200,7 @@ select is((public.cueva_workout_history_batch(array['c7500000-0000-4000-8000-000
  'batch history order is stable by created_at and id when performed_at ties');
 select throws_ok($stale_delete$select public.cueva_workout_delete(
  'c8100000-0000-4000-8000-000000000002',2)$stale_delete$,
- '40001',null,'stale history deletion is rejected');
+ 'PT409',null,'stale history deletion uses the application conflict code');
 select is((public.cueva_workout_delete(
  'c8100000-0000-4000-8000-000000000002',1)->>'deleted')::boolean,true,
  'students can delete their own history entry with its current revision');
@@ -327,6 +327,10 @@ select is((public.cueva_workout_update_admin('c7300000-0000-4000-8000-0000000000
 select is((public.cueva_workout_update_admin('c7300000-0000-4000-8000-000000000001',
   'c8100000-0000-4000-8000-000000000001',2,'quick','weight',76,null,'[]'::jsonb)->'entry'->>'quick_weight_kg')::numeric,76::numeric,
   'administrator edit retry is idempotent');
+select throws_ok($admin_stale$select public.cueva_workout_update_admin(
+  'c7300000-0000-4000-8000-000000000001','c8100000-0000-4000-8000-000000000001',
+  2,'quick','weight',77,null,'[]'::jsonb)$admin_stale$,
+  'PT409',null,'stale administrator edits use the application conflict code');
 select ok(to_regprocedure('public.cueva_workout_admin_audit_history(uuid,uuid,integer)') is not null,
   'admin audit history RPC is installed');
 select is(jsonb_array_length(public.cueva_workout_admin_audit_history(
