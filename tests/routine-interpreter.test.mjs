@@ -119,3 +119,17 @@ test("keeps multiline warm-up entries in the warm-up until the next section", ()
   ]);
   assert.equal(parsed.days[0].sections[0].entries[0].raw, "Banco plano con barra");
 });
+
+test("uses pipe as a warm-up separator only inside the warm-up section", () => {
+  const parsed = parseRoutineStructure([
+    "Día 1",
+    "Eec: movilidad | plancha",
+    "A. Banco plano | 4x8",
+  ].join("\n"));
+
+  assert.deepEqual(parsed.days[0].warmup.map(entry => entry.raw), [
+    "movilidad",
+    "plancha",
+  ]);
+  assert.equal(parsed.days[0].sections[0].entries[0].raw, "Banco plano | 4x8");
+});
