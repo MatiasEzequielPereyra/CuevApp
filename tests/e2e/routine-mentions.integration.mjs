@@ -297,8 +297,26 @@ try {
   const reusableEntry = loggerPanel.locator(".student-workout-history > ol > li").filter({hasText:"8 rep."});
   await reusableEntry.getByRole("button", {name:"Usar"}).click();
   await expect(loggerPanel.getByLabel("Peso utilizado (kg)")).toHaveValue("45");
-  pupil.once("dialog", dialog => dialog.accept());
-  await reusableEntry.getByRole("button", {name:"Eliminar"}).click();
+  const deleteButton = reusableEntry.getByRole("button", {name:"Eliminar"});
+  await deleteButton.click();
+  const deleteDialog = pupil.getByRole("alertdialog", { name:"¿Eliminar este registro?" });
+  await expect(deleteDialog).toBeVisible();
+  await expect(deleteDialog.getByRole("button", {name:"Cancelar"})).toBeFocused();
+  await deleteDialog.getByRole("button", {name:"Cancelar"}).click();
+  await expect(deleteDialog).toHaveCount(0);
+  await expect(deleteButton).toBeFocused();
+  await expect.poll(async () => (await db.query(
+    "select count(*)::int as count from public.cueva_workout_entries where student_id=$1 and exercise_id=$2",
+    [studentId,exerciseId]
+  )).rows[0].count).toBe(4);
+  await deleteButton.click();
+  await expect(deleteDialog).toBeVisible();
+  await pupil.keyboard.press("Escape");
+  await expect(deleteDialog).toHaveCount(0);
+  await expect(deleteButton).toBeFocused();
+  await deleteButton.click();
+  await expect(deleteDialog).toBeVisible();
+  await deleteDialog.getByRole("button", {name:"Sí, eliminar"}).click();
   await expect.poll(async () => (await db.query(
     "select count(*)::int as count from public.cueva_workout_entries where student_id=$1 and exercise_id=$2",
     [studentId,exerciseId]

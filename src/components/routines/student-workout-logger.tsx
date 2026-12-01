@@ -116,6 +116,17 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
   const history = historyState.exerciseId === exerciseId ? historyState.history : null;
   const [editingEntry, setEditingEntry] = useState<HistoryEntry | null>(null);
   const [confirmationEntry, setConfirmationEntry] = useState<HistoryEntry | null>(null);
+  const confirmationDialog = useRef<HTMLDialogElement>(null);
+  const confirmationCancel = useRef<HTMLButtonElement>(null);
+  const historyToggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!confirmationEntry) return;
+    const dialog = confirmationDialog.current;
+    if (!dialog) return;
+    dialog.showModal();
+    confirmationCancel.current?.focus({ preventScroll: true });
+    return () => { if (dialog.open) dialog.close(); };
+  }, [confirmationEntry]);
   // Administrators edit the historical record's own tracking mode, even when
   // the exercise catalog mode has changed since that record was created.
   const activeTrackingMode = studentId
@@ -331,6 +342,7 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
       setConfirmationEntry(null);
       setMessage("Registro eliminado.");
       await loadHistory(0);
+      historyToggle.current?.focus({ preventScroll: true });
       window.dispatchEvent(new CustomEvent("cueva-workout-updated", { detail: { exerciseId } }));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No pudimos eliminar el registro.");
@@ -353,11 +365,13 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
   useEffect(() => {
     if (!expanded || embedded) return;
     function onPointerDown(event: PointerEvent) {
+      if (confirmationDialog.current?.open) return;
       if (event.target instanceof Node
         && !trigger.current?.contains(event.target)
         && !panel.current?.contains(event.target)) setExpanded(false);
     }
     function onKeyDown(event: KeyboardEvent) {
+      if (confirmationDialog.current?.open) return;
       if (event.key === "Escape") {
         setExpanded(false);
         trigger.current?.focus({ preventScroll: true });
@@ -384,7 +398,7 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
           <header>
             <strong>{exerciseName}</strong>
             {!embedded && <button type="button" className="student-workout-close" aria-label="Cerrar registro" onClick={() => { setExpanded(false); trigger.current?.focus({ preventScroll: true }); }}>×</button>}
-            <button type="button" onClick={() => setHistoryOpen(value => !value)} aria-expanded={historyOpen}>
+            <button ref={historyToggle} type="button" onClick={() => setHistoryOpen(value => !value)} aria-expanded={historyOpen}>
               {historyOpen ? "Ocultar historial" : "Ver historial"}
             </button>
           </header>
@@ -488,7 +502,7 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
                         {(studentId || entry.tracking_mode === activeTrackingMode) && (
                           <button type="button" disabled={saving} onClick={() => beginEdit(entry)}>Editar</button>
                         )}
-                        {!studentId && <button type="button" className="student-workout-history-delete" disabled={saving} onClick={() => setConfirmationEntry(entry)}>Eliminar</button>}
+                        {!studentId && <button type="button" className="student-workout-history-delete" disabled={saving} onClick={() => { setError(""); setConfirmationEntry(entry); }}>Eliminar</button>}
                       </div>
                     </li>
                   ))}
@@ -523,22 +537,26 @@ export function StudentWorkoutLogger({ publicationId, exerciseId, exerciseName, 
       )}
       {embedded ? panelContent : expanded && panelPosition && typeof document !== "undefined" ? createPortal(panelContent, document.body) : null}
       {confirmationEntry && typeof document !== "undefined" && createPortal(
-        <div className="workout-delete-overlay" onMouseDown={event => {
-          if (event.target === event.currentTarget && !saving) setConfirmationEntry(null);
-        }}>
-          <section className="workout-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby={id + "-delete-title"} aria-describedby={id + "-delete-description"}>
+        <dialog ref={confirmationDialog} className="workout-delete-overlay" role="alertdialog" aria-modal="true"
+          aria-labelledby={id + "-delete-title"} aria-describedby={id + "-delete-description"}
+          onCancel={event => { event.preventDefault(); event.stopPropagation(); if (!busy.current) setConfirmationEntry(null); }}
+          onPointerDown={event => event.stopPropagation()}
+          onKeyDown={event => event.stopPropagation()}
+          onClick={event => { event.stopPropagation(); if (event.target === event.currentTarget && !busy.current) setConfirmationEntry(null); }}>
+          <section className="workout-delete-dialog">
             <div className="workout-delete-icon" aria-hidden="true">!</div>
             <p className="workout-delete-eyebrow">HISTORIAL DE ENTRENAMIENTO</p>
             <h2 id={id + "-delete-title"}>¿Eliminar este registro?</h2>
             <p id={id + "-delete-description"}>Esta acción eliminará el resultado seleccionado del historial y no se puede deshacer.</p>
+            {error && <p role="alert" className="workout-delete-error">{error}</p>}
             <div className="workout-delete-actions">
-              <button type="button" className="workout-delete-cancel" disabled={saving} onClick={() => setConfirmationEntry(null)}>Cancelar</button>
+              <button ref={confirmationCancel} type="button" className="workout-delete-cancel" disabled={saving} onClick={() => setConfirmationEntry(null)}>Cancelar</button>
               <button type="button" className="workout-delete-confirm" disabled={saving} onClick={() => void deleteHistoryEntry(confirmationEntry)}>
                 {saving ? "Eliminando…" : "Sí, eliminar"}
               </button>
             </div>
           </section>
-        </div>,
+        </dialog>,
         document.body
       )}
     </section>
