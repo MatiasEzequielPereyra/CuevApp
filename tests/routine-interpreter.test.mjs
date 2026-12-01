@@ -103,3 +103,19 @@ test("preserves unclassified lines as day notes instead of discarding them", () 
   const parsed = parseRoutineStructure("Día 1\nRealizar movilidad antes de comenzar");
   assert.deepEqual(parsed.days[0].notes, ["Realizar movilidad antes de comenzar"]);
 });
+
+test("keeps multiline warm-up entries in the warm-up until the next section", () => {
+  const parsed = parseRoutineStructure([
+    "Día 1",
+    "Eec",
+    "Movilidad de cadera",
+    "Plancha 3x30seg",
+    "A. Banco plano con barra",
+  ].join("\n"));
+
+  assert.deepEqual(parsed.days[0].warmup.map(entry => entry.raw), [
+    "Movilidad de cadera",
+    "Plancha 3x30seg",
+  ]);
+  assert.equal(parsed.days[0].sections[0].entries[0].raw, "Banco plano con barra");
+});
