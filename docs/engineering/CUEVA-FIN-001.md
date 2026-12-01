@@ -1,0 +1,87 @@
+# CUEVA-FIN-001 — renovación mensual individual
+
+Estado: **PARTIAL / DRAFT; no apto para activar ni integrar como entrega funcional**.
+Base verificada: `2a8880f46046255b05bf65b93002dfbca650d93e`. El encargo posterior reemplaza la fecha fija de alta,
+los períodos manuales y las alertas V1 -5/-1 para el nuevo modelo.
+No se modifican fuentes históricas protegidas.
+
+## Decisión y primera entrega
+
+El pago completo confirmado (no el envío del comprobante) habilita un mes.
+Usar fecha real de pago validada por admin, distinta de registro y presentación.
+Si renueva anticipadamente o en la fecha de vencimiento, sumar un mes desde el
+vencimiento anterior, conservando el día ancla. Si renueva tarde, iniciar desde
+la fecha efectiva del pago; día ancla nuevo. Fechas civiles Buenos Aires,
+sin 30 días fijos ni deriva por febrero. El vencimiento marca el límite de
+vigencia y se informa ese día; al día siguiente se comunica vencida si no renovó.
+Pago parcial conserva saldo y no extiende. Una presentación pendiente no
+acredita dinero, pero suspende recordatorios de impago mientras se revisa.
+No acumular automáticamente meses sin asistencia. Inactivo no genera nuevas
+cuotas ni avisos; conserva datos y obligaciones anteriores.
+
+FIN-001A agrega dos funciones privadas puras, sin acceso API ni efectos.
+Reutiliza monthly_due_date y cubre casos de calendario y selección de los tres
+eventos. No genera cuotas, no calcula saldo, no activa envío ni toca pagos.
+El parámetro de saldo debe proceder del motor financiero, no del cliente;
+el de pago debe proceder de la transición confirmada de saldo positivo a cero
+bajo el lock existente. Los helpers no son comprobación de permisos ni de
+idempotencia de una operación real.
+
+## Bloqueos de integración de producto verificados en main
+
+| Contrato existente | Cambio requerido |
+| --- | --- |
+| cueva_periods UNIQUE(student_id,month); precio congelado | Identidad estable de renovación separada del mes calendario; no eliminar la restricción ni reusar períodos históricos a ciegas. |
+| cueva_private.billing_write / billing_write_guarded | Crear primera oferta/renovación de forma idempotente y activar vigencia solo al confirmar el saldo total; usar lock y actor reales. Efectivo y comprobantes comparten transición. |
+| cueva_receipt_reserve / submit / review, period_id obligatorio | Permitir obtener la cuota correspondiente mediante sesión propia; conservar reservas, validación de archivos, propiedad, revisión y trazabilidad. |
+| cueva_membership_snapshot, cueva_receipt_periods, cueva_billing_snapshot | Proyectar vigencia actual, siguiente renovación, deuda histórica y estado de comprobante sin dependencia del mes calendario. |
+| Inicio / Alumnos / Mi Membresía / Pagos | Sustituir indicadores de mes actual por vigencia y próxima cuota, conservar historial, mostrar errores reales y acciones pertinentes. |
+| guard_notification_period (20261112170000) y proveedor-start | El guard actual rechaza fecha de vencimiento o pasada. Adaptar scheduler, guard y mensajes a -3/0/+1, validar saldo de renovación y comprobante pendiente en transacción, conservar evidencia anterior y deduplicar por renovación y evento. |
+| Auditoría de vencimientos y anulaciones | Definir corrección de vigencia auditada; anular el pago que cerró la cuota debe recalcular cobertura de forma trazable sin duplicar cobros ni destruir renovaciones posteriores. |
+
+## Secuencia segura siguiente
+
+1. Inventario alojado de solo lectura (sin PII) con autorización y proyecto
+   verificado: precios, períodos, saldos, anulaciones, vencimientos y
+   comprobantes pendientes. Clasificar casos ambiguos para revisión admin;
+   no asumir vigencia por fecha de alta ni por mero archivo adjunto.
+2. Diseñar entidad/identidad de ciclo aditiva con relación al ledger existente.
+   No crear deuda automática durante backfill. Mantener escritor anterior
+   compatible hasta switch explícito. Probar que la actualización de precio
+   no cambia ningún importe histórico.
+3. Completar operaciones de apertura/renovación, confirmación, anulación y
+   corrección bajo el lock financiero existente, autorizaciones de sesión y
+   claves idempotentes. No abrir escritura de alumno en ledger. Si una
+   operación falla o llega tarde, no duplicar períodos, pagos o vigencias.
+4. Ajustar snapshots y UI para la cuota correcta, incluido primer comprobante.
+   Mantener historial anterior accesible y no confundir alta administrativa
+   con membresía pagada.
+5. Integrar alertas con idempotencia y revalidación al enviar. Reprogramar
+   solo eventos no procesados, conservar envíos históricos. No habilitar
+   Cron/SMTP/Push ni modificar proveedores por este PR.
+6. Pruebas de SQL/HTTP/navegador: pagos parciales y exceso, dos confirmaciones
+   concurrentes, misma clave misma/distinta entrada, anulación de pago que
+   cerró y renovación posterior, primer comprobante de alumno y ajeno
+   denegado, saldo y precios históricos, cambio de fecha auditado, inactivo,
+   -3/0/+1, comprobante pendiente y duplicados. Fresh, upgrade y
+   hosted-compatible, CI del SHA preciso, Preview, y preflight alojado.
+7. No activar ni mergear entrega funcional si el deploy automático depende de
+   migración alojada no autorizada. Desplegar primero esquema compatible
+   con código anterior, luego código compatible y switch auditado, únicamente
+   con autorización operativa. Rollback de código sin borrar registros;
+   revertir reglas con migración hacia adelante y reconciliación, nunca
+   truncar el ledger.
+
+## Evidencia de FIN-001A
+
+Revisión estática del esquema y código; no se ejecutó PostgreSQL local,
+CI pendiente. Pruebas pgTAP se ejecutan por el workflow existente
+Supabase local migrations (fresh, upgrade, hosted-compatible).
+No se modificó la base alojada, no se consultaron registros de alumnos.
+No se acredita ningún pago ni se envía ninguna alerta con esta entrega.
+La fase completa queda BLOCKED_WITH_EVIDENCE hasta implementar y verificar
+los contratos anteriores; no confundir el resultado de helpers con aceptación.
+
+Skills seleccionadas: cueva-architecture, cueva-finance,
+cueva-supabase-security, cueva-feature-development, cueva-acceptance-audit,
+cueva-release. Fuentes: `.agents/skills/` y código del SHA base.
