@@ -135,7 +135,7 @@ export function parseRoutineStructure(source: string): ParsedRoutine {
   let currentDay: RoutineDay | null = null;
   let currentSection: RoutineSection | null = null;
   let warmupActive = false;
-  let lastEntry: RoutineExerciseLine | null = null;
+  const lastEntry: { current: RoutineExerciseLine | null } = { current: null };
 
   const ensureDay = (): RoutineDay => {
     if (currentDay) return currentDay;
@@ -146,13 +146,13 @@ export function parseRoutineStructure(source: string): ParsedRoutine {
 
   const addEntry = (raw: string, target: RoutineExerciseLine[]): void => {
     const progression = parseProgression(raw);
-    if (progression && lastEntry) {
-      lastEntry.progressions.push(progression);
+    if (progression && lastEntry.current) {
+      lastEntry.current.progressions.push(progression);
       return;
     }
     const entry = parseExerciseLine(raw);
     target.push(entry);
-    lastEntry = entry;
+    lastEntry.current = entry;
   };
 
   for (const originalLine of source.split(/\r?\n/)) {
@@ -164,7 +164,7 @@ export function parseRoutineStructure(source: string): ParsedRoutine {
       result.days.push(currentDay);
       currentSection = null;
       warmupActive = false;
-      lastEntry = null;
+      lastEntry.current = null;
       continue;
     }
 
@@ -205,7 +205,7 @@ export function parseRoutineStructure(source: string): ParsedRoutine {
       addEntry(line, day.warmup);
     } else {
       const progression = parseProgression(line);
-      if (progression && lastEntry) lastEntry.progressions.push(progression);
+      if (progression && lastEntry.current) lastEntry.current.progressions.push(progression);
       else {
         day.notes.push(line);
         lastEntry = null;
