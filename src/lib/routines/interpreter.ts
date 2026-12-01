@@ -161,7 +161,8 @@ export function parseRoutinePrescription(raw: string): RoutinePrescription {
   let toFailure = false;
   let laterality: RoutinePrescription["laterality"] = null;
 
-  const durationMatch = remaining.match(/\b(\d+(?:[.,]\d+)?)\s*(seg(?:undos?)?|s|min(?:utos?)?)\b/i);
+  const durationMatch = [...remaining.matchAll(/\b(\d+(?:[.,]\d+)?)\s*(seg(?:undos?)?|s|min(?:utos?)?)\b/gi)]
+    .find(match => !/(?:cada|descanso|pausa|rest)(?:\s+de)?\s*$/i.test(remaining.slice(0, match.index)));
   const setRepMatch = remaining.match(/\b(\d+)\s*[x×]\s*(\d+)\b/i);
   if (durationMatch && setRepMatch && durationMatch.index !== undefined && setRepMatch.index !== undefined) {
     const setRepEnd = setRepMatch.index + setRepMatch[0].length;
