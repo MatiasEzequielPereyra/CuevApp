@@ -1139,3 +1139,35 @@ h3 { margin: 30px 0 12px; font-size: 20px; letter-spacing: -.025em; }
   .workout-delete-actions { display: grid; grid-template-columns: 1fr 1fr; }
   .workout-delete-actions button { padding-inline: 10px; }
 }
+
+
+/* The dialog is portaled to body, so provide its dashboard tokens locally. */
+.workout-delete-dialog {
+  --dash-panel: #fff;
+  --dash-panel-alt: #f8f8fb;
+  --dash-text: #171720;
+  --dash-muted: #626273;
+  --dash-border: #e1e1e9;
+  --dash-accent: #5955ed;
+  --dash-accent-soft: #edecff;
+}
+:root[data-theme="dark"] .workout-delete-dialog {
+  --dash-panel: #1a1a20;
+  --dash-panel-alt: #1f1f26;
+  --dash-text: #f7f7fa;
+  --dash-muted: #b5b5c3;
+  --dash-border: #33333d;
+  --dash-accent: #aaa7ff;
+  --dash-accent-soft: #292846;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="dark"]) .workout-delete-dialog {
+    --dash-panel: #1a1a20;
+    --dash-panel-alt: #1f1f26;
+    --dash-text: #f7f7fa;
+    --dash-muted: #b5b5c3;
+    --dash-border: #33333d;
+    --dash-accent: #aaa7ff;
+    --dash-accent-soft: #292846;
+  }
+}
