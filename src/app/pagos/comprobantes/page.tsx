@@ -8,6 +8,7 @@ import { ReceiptPreview } from "@/components/receipts/receipt-preview";
 import { studentAdmin } from "@/lib/students/server";
 import { buenosAiresDate } from "@/lib/students/date";
 import { receiptState, type Receipt } from "@/lib/receipts/contracts";
+import { pesos } from "@/lib/payments/money";
 
 export const dynamic = "force-dynamic";
 type QueueEntry = Receipt & {
@@ -33,6 +34,11 @@ export default async function ReceiptQueue({ searchParams }: { searchParams: Pro
     .order("submitted_at", { ascending: !resolved }).order("id").range(offset, offset + pageSize);
   const { data, error } = await (resolved ? query.neq("state", "pending") : query.eq("state", "pending"));
   const rows = (data ?? []) as unknown as QueueEntry[];
+  const balances = new Map<string, string>();
+  if (!error && !resolved && rows.length) {
+    const { data: amounts } = await client.rpc("cueva_receipt_review_amounts", { p_receipts: rows.slice(0, pageSize).map(row => row.id) });
+    for (const row of (amounts ?? []) as { id: string; balance: string }[]) balances.set(row.id, row.balance);
+  }
   const pageLink = (index: number) => `/pagos/comprobantes?estado=${resolved ? "resueltos" : "pendientes"}&desde=${index}`;
   return <AdminShell displayName={user.email ?? "Cuenta CUEVA"} email={user.email ?? ""} role="Administrador"
     logo={<BrandMark size={42} />} themePicker={<ThemePicker />} active="comprobantes">
@@ -79,7 +85,11 @@ export default async function ReceiptQueue({ searchParams }: { searchParams: Pro
                   Revisar comprobante
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                 </summary>
-                <div className="receipts-review-panel"><ReceiptReview id={row.id} today={buenosAiresDate()}/></div>
+                <div className="receipts-review-panel">
+                  {balances.has(row.id) && <p>Saldo pendiente al consultar {pesos(balances.get(row.id)!)}</p>}
+                  <p>Verificá el dinero recibido en tu cuenta antes de aprobar.</p>
+                  <ReceiptReview id={row.id} today={buenosAiresDate()}/>
+                </div>
               </details>}
             </div>
           </article>)}

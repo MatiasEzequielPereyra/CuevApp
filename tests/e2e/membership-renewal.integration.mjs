@@ -66,9 +66,37 @@ try {
   await expect(page.getByRole("heading", { name: "Mi Membresía" })).toBeVisible();
   await expect(page.getByText("Sin vigencia confirmada")).toBeVisible();
   assert.equal((await memberRows()).length, 0, "reading a quote does not create a debt");
+  await expect(page.getByRole("button", { name: "Pagar", exact: true })).toHaveCount(0);
+  const destination = { version: 0, holder: "Titular de prueba", alias: "cueva.prueba",
+    account: "0".repeat(22), institution: "Entidad de prueba", enabled: true };
+  phase = "transfer settings and roles";
+  assert.equal((await fetch(origin + "/api/transferencia")).status, 401);
+  assert.equal((await api(student.context, "/api/transferencia", destination)).status(), 403);
+  assert.equal((await api(admin.context, "/api/transferencia", { ...destination, alias: "invalido!" })).status(), 400);
+  assert.equal((await api(admin.context, "/api/transferencia", destination)).status(), 200);
+  assert.equal((await api(admin.context, "/api/transferencia", destination)).status(), 409);
+  assert.equal((await admin.context.request.get(origin + "/api/transferencia")).status(), 409);
+
+  phase = "transfer continuation";
+  await page.reload();
+  const pay = page.getByRole("button", { name: "Pagar", exact: true });
+  await pay.focus();
+  await pay.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Pagar mi cuota" });
+  await expect(dialog.getByRole("button", { name: "Abrir Mercado Pago" })).toBeVisible();
+  if (MIGRATION_EVIDENCE) await page.screenshot({ path: join(MIGRATION_EVIDENCE, "fin002-modal-transferencia.png") });
+  await dialog.getByRole("button", { name: "Transferir desde otro banco" }).click();
+  await expect(dialog.getByText("Volvé a CUEVA después de transferir.", { exact: false })).toBeVisible();
+  await dialog.getByRole("button", { name: "Cerrar" }).click();
+  await expect(pay.or(page.getByRole("button", { name: "Volver a los datos de transferencia" }))).toBeFocused();
+  await page.reload();
+  await expect(page.getByText("¿Ya realizaste la transferencia?")).toBeVisible();
+  await page.getByRole("button", { name: "Presentar comprobante" }).click();
   const image = await sharp({ create: { width: 2, height: 2, channels: 3, background: "#5955ed" } }).png().toBuffer();
   await page.getByLabel("Archivo del comprobante").setInputFiles({ name: "cuota.png", mimeType: "image/png", buffer: image });
-  await page.getByRole("button", { name: "Presentar comprobante" }).click();
+  await expect(page.getByRole("img", { name: "Vista previa del comprobante" })).toBeVisible();
+  assert.equal((await memberRows()).length, 0, "preview does not create a debt");
+  await page.getByRole("button", { name: "Enviar comprobante" }).click();
   await expect(page.getByRole("link", { name: "Abrir comprobante" })).toBeVisible();
   await expect(page.getByText("Sin vigencia confirmada")).toBeVisible();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "mobile viewport has no horizontal overflow");
@@ -91,6 +119,9 @@ try {
   assert.equal((await api(admin.context, "/api/comprobantes/revisar", review)).status(), 200);
   await page.reload();
   await expect(page.getByText("Sin vigencia confirmada")).toBeVisible();
+  const partialQuote = await student.context.request.get(origin + "/api/transferencia");
+  assert.equal(partialQuote.status(), 200);
+  assert.equal((await partialQuote.json()).cents, String(price - partial));
   const cash = { op: randomUUID(), p: { kind: "renewal_cash", student_id: studentId, previous: null, cents: String(price - partial), paid_on: clock.today } };
   assert.equal((await api(admin.context, "/api/pagos", cash)).status(), 200);
   assert.equal((await api(admin.context, "/api/pagos", cash)).status(), 200);

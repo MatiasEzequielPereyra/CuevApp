@@ -4,6 +4,8 @@ import { pesos } from "@/lib/payments/money";
 import { readRenewal, type RenewalSnapshot } from "@/lib/payments/membership";
 import { productConfig, userClient } from "@/lib/product-auth/server";
 import { ReceiptUpload } from "@/components/receipts/receipt-upload";
+import { transferAmount } from "@/lib/payments/transfer";
+import "./transfer.css";
 import { receiptState, type Receipt } from "@/lib/receipts/contracts";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +39,7 @@ function PaymentDate({ value }: { value: string }) {
 
 type ReceiptPeriod = { id: string; receipts: Receipt[] };
 
-function RenewalDetails({ data }: { data: RenewalSnapshot }) {
+function RenewalDetails({ data, owner, canTransfer }: { data: RenewalSnapshot; owner: string; canTransfer: boolean }) {
   const receipts = data.receipts ?? [];
   const history = data.history ?? [];
   const lastPayment = history.reduce<string | null>((last, cycle) =>
@@ -58,11 +60,13 @@ function RenewalDetails({ data }: { data: RenewalSnapshot }) {
             <div><dt>Comprobante</dt><dd>{receipt ? receiptState[receipt.state] : "Sin presentación"}</dd></div>
           </dl>
           {receipt && <a href={`/api/comprobantes?id=${receipt.id}`} target="_blank" rel="noopener noreferrer">Abrir comprobante</a>}
+          {receipt?.state === "pending" && <p>Comprobante enviado. Pendiente de aprobación. Tu membresía se actualizará cuando el gimnasio confirme el pago.</p>}
           {!data.enabled && <p>La apertura de cuotas está pausada.</p>}
           {data.active && data.enabled && (data.state === "open" || data.state === "offered")
             && !receipts.some(item => item.state === "pending") &&
-            <ReceiptUpload key={data.period_id ?? data.expected_previous ?? "first"}
-              period={data.period_id ?? null} expectedPrevious={data.expected_previous ?? null}/>}
+            <ReceiptUpload key={`${owner}:${data.period_id ?? data.expected_previous ?? "first"}`}
+              period={data.period_id ?? null} expectedPrevious={data.expected_previous ?? null} owner={owner}
+              cents={transferAmount(data) ?? undefined} due={data.due_on} canTransfer={canTransfer}/>}
       </section>
       <section className="membership-card membership-account">
         <h2>Estado de membresía</h2>
@@ -134,7 +138,7 @@ function PeriodDetails({ period, files }: { period: MembershipPeriod; files?: Re
   </>;
 }
 
-export default async function MembershipPage() {
+export default async function MembershipPage({ searchParams }: { searchParams: Promise<{ comprobante?: string }> }) {
   if (!productConfig()) return <main className="shell"><h1>Acceso no disponible</h1></main>;
   const client = await userClient(true);
   const { data: { user }, error } = await client.auth.getUser();
@@ -153,13 +157,17 @@ export default async function MembershipPage() {
   const files = receiptPeriods.error ? null : receiptPeriods.data as Record<string, ReceiptPeriod> | null;
   const needsReview = renewal.snapshot?.state === "review_required";
   const currentRenewal = needsReview && !renewal.snapshot?.history?.length ? null : renewal.snapshot;
+  const destination = currentRenewal && transferAmount(currentRenewal)
+    ? await client.rpc("cueva_transfer_destination", { p_admin: false }) : null;
+  const shareFallback = (await searchParams)?.comprobante === "no-disponible";
   return <StudentShell active="membresia">
     <StudentPageHeading title="Mi Membresía" />
+    {shareFallback && <p className="student-note" role="status">No pudimos recuperar el archivo compartido. Cargalo desde Archivos o Galería.</p>}
     {needsReview && <p className="student-note" role="status">El gimnasio tiene que revisar tu historial antes de abrir otra cuota.</p>}
     {renewal.unavailable || (!currentRenewal && (readError || !data)) ? <section className="student-card">
       <div><h2>No pudimos cargar tu membresía</h2><p>Si el problema continúa, consultá con el gimnasio.</p></div>
       <Link className="student-text-link" href="/mi-membresia">Reintentar</Link>
-    </section> : currentRenewal ? <RenewalDetails data={currentRenewal}/> : data ? <>
+    </section> : currentRenewal ? <RenewalDetails data={currentRenewal} owner={user.id} canTransfer={Boolean(destination?.data && !destination.error)}/> : data ? <>
       {!files && <p className="student-note" role="status">Los comprobantes no están disponibles por el momento.</p>}
       <div className="membership-summary">
         <section className="membership-card membership-current" aria-labelledby="membership-current-title">

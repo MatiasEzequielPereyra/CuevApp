@@ -1,17 +1,50 @@
 "use client";
 
-import { useRef, useState } from "react";
+import Image from "next/image";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { maxReceiptBytes, receiptType } from "@/lib/receipts/contracts";
+import { pesos } from "@/lib/payments/money";
+import { transferFingerprint, type TransferQuote } from "@/lib/payments/transfer";
+import { freshTransferQuote, TransferPayment } from "@/components/payments/transfer-payment";
 
-export function ReceiptUpload({ period, expectedPrevious = null }: { period: string | null; expectedPrevious?: string | null }) {
+export function ReceiptUpload({ period, expectedPrevious = null, owner, cents, due, canTransfer }: {
+  period: string | null; expectedPrevious?: string | null; owner?: string; cents?: string | undefined; due?: string | undefined; canTransfer?: boolean;
+}) {
   const router = useRouter();
   const openedPeriod = useRef(period);
   const operation = useRef<string | null>(null);
   const busy = useRef(false);
+  const submitAttempted = useRef(false);
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState(false);
   const [message, setMessage] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [binding, setBinding] = useState<TransferQuote | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const uploadSection = useRef<HTMLDetailsElement>(null);
+  const previewHeading = useId();
+
+  useEffect(() => {
+    if (preview) return () => URL.revokeObjectURL(preview);
+  }, [preview]);
+
+  function selectFile(next: File | null) {
+    setFile(null);
+    setPreview(null);
+    operation.current = null;
+    submitAttempted.current = false;
+    setMessage("");
+    if (!next) return;
+    const type = receiptType(next.name);
+    if (!type || (next.type && next.type !== type) || !next.size || next.size > maxReceiptBytes) {
+      setMessage("Elegí un JPG, PNG o PDF de hasta 10 MB.");
+      return;
+    }
+    setFile(next);
+    setPreview(URL.createObjectURL(next));
+  }
 
   async function upload(file: File) {
     if (busy.current || done) return;
@@ -30,12 +63,23 @@ export function ReceiptUpload({ period, expectedPrevious = null }: { period: str
     setMessage("Preparando comprobante.");
     operation.current ??= crypto.randomUUID();
     try {
+      let bindingValid = true;
+      if (binding) {
+        const current = await freshTransferQuote();
+        const same = current && (transferFingerprint(current) === transferFingerprint(binding)
+          || (!binding.period && openedPeriod.current && current.period === openedPeriod.current
+            && transferFingerprint(current) === transferFingerprint({ ...binding, period: current.period })));
+        bindingValid = Boolean(same);
+        if (!bindingValid && !submitAttempted.current) {
+          throw new Error("Cambió la cuota o el destino. Recargá Mi Membresía y revisá los datos antes de enviar.");
+        }
+      }
       const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()));
       const hash = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
       if (!openedPeriod.current) {
         const response = await fetch("/api/membresia", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ previous: expectedPrevious }),
+          body: JSON.stringify({ previous: binding ? binding.previous : expectedPrevious }),
         });
         const prepared = await response.json();
         if (!response.ok || typeof prepared.period !== "string") {
@@ -55,6 +99,7 @@ export function ReceiptUpload({ period, expectedPrevious = null }: { period: str
       };
       const prepared = await request("prepare");
       if (!prepared.submitted) {
+        if (!bindingValid) throw new Error("Cambió la cuota o el destino. Recargá Mi Membresía y revisá los datos antes de enviar.");
         if (typeof prepared.operationId !== "string" || typeof prepared.uploadId !== "string") {
           throw new Error("No pudimos identificar la carga.");
         }
@@ -70,11 +115,17 @@ export function ReceiptUpload({ period, expectedPrevious = null }: { period: str
           if (!sent.ok && sent.status !== 409 && sent.status !== 400) throw new Error("Falló la carga. Podés reintentar.");
         }
         setMessage("Verificando el archivo.");
+        submitAttempted.current = true;
         const submitted = await request("submit", prepared.uploadId, prepared.operationId);
         if (!submitted.submitted) throw new Error("No pudimos confirmar la presentación.");
       }
       setDone(true);
-      setMessage("Comprobante presentado. El gimnasio lo va a revisar.");
+      setFile(null);
+      setPreview(null);
+      if (owner) {
+        try { localStorage.removeItem(`cueva:transfer:${owner}`); } catch { /* Storage is optional. */ }
+      }
+      setMessage("Comprobante enviado. Pendiente de aprobación. Tu membresía se actualizará cuando el gimnasio confirme el pago.");
       router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "No se confirmó la carga. Podés reintentar.");
@@ -84,18 +135,54 @@ export function ReceiptUpload({ period, expectedPrevious = null }: { period: str
     }
   }
 
-  return <form className="student-form receipt-form" onSubmit={event => {
+  const expectedCents = binding?.cents ?? cents;
+  const receiptDue = binding?.due ?? due;
+  const form = <form className="student-form receipt-form" onSubmit={event => {
     event.preventDefault();
-    const file = new FormData(event.currentTarget).get("receipt");
-    if (file instanceof File) void upload(file);
+    if (file) void upload(file);
   }}>
     <label>Archivo del comprobante
-      <input name="receipt" type="file" required accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
-        disabled={pending || done} onChange={() => { operation.current = null; setMessage(""); }}/>
+      <input ref={picker} name="receipt" type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+        disabled={pending || done} onChange={event => selectFile(event.target.files?.item(0) ?? null)}/>
     </label>
     <p>JPG, PNG o PDF de hasta 10 MB.</p>
-    <button disabled={pending || done}>{pending ? "Procesando comprobante" : "Presentar comprobante"}</button>
+    {file && <section className="transfer-preview" aria-labelledby={previewHeading}>
+      <h3 id={previewHeading}>Revisá el comprobante</h3>
+      <p>{file.name}</p>
+      {expectedCents && <p>Importe esperado {pesos(expectedCents)}</p>}
+      {receiptDue && <p>Cuota con fecha <time dateTime={receiptDue}>{receiptDue}</time></p>}
+      {binding && <p>Titular {binding.destination.holder}</p>}
+      {preview && (receiptType(file.name) === "application/pdf"
+        ? <><iframe title="Vista previa del comprobante PDF" src={preview} sandbox=""/>
+          <a href={preview} download={file.name}>Abrir PDF con el visor del dispositivo</a></>
+        : <Image src={preview} alt="Vista previa del comprobante" unoptimized width={380} height={240}/>)}
+      <button type="button" disabled={pending} onClick={() => picker.current?.click()}>Cambiar archivo</button>
+      <button type="button" disabled={pending} onClick={() => {
+        if (picker.current) picker.current.value = "";
+        selectFile(null);
+        picker.current?.focus();
+      }}>Cancelar</button>
+    </section>}
+    <button disabled={pending || done || !file}>{pending ? "Procesando comprobante" : owner && canTransfer ? "Enviar comprobante" : "Presentar comprobante"}</button>
     {message && <p role="status">{message}</p>}
   </form>;
+  if (!owner || !canTransfer) return form;
+  return <>
+    <TransferPayment owner={owner}
+      onReceipt={quote => {
+        if (quote) openedPeriod.current = quote.period;
+        setBinding(quote);
+        if (uploadSection.current) uploadSection.current.open = true;
+        picker.current?.focus();
+      }}
+      onSharedFile={(shared, quote) => {
+        openedPeriod.current = quote.period;
+        setBinding(quote);
+        selectFile(shared);
+        if (uploadSection.current) uploadSection.current.open = true;
+        picker.current?.focus();
+      }}/>
+    <details ref={uploadSection}><summary>Cargar comprobante</summary>{form}</details>
+  </>;
 }
 

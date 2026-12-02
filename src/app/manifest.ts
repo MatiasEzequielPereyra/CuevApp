@@ -12,6 +12,12 @@ export default function manifest(): MetadataRoute.Manifest {
     display: "standalone",
     background_color: "#f6f6f3",
     theme_color: "#f6f6f3",
+    share_target: {
+      action: "/comprobante-compartido",
+      method: "POST",
+      enctype: "multipart/form-data",
+      params: { files: [{ name: "receipt", accept: ["image/jpeg", "image/png", "application/pdf", ".jpg", ".jpeg", ".png", ".pdf"] }] },
+    },
     icons: [
       { src: "/api/pwa/icon/192", sizes: "192x192", type: "image/png" },
       { src: "/api/pwa/icon/512", sizes: "512x512", type: "image/png" },
