@@ -169,7 +169,10 @@ try {
     try {
       await admin.query("delete from cueva_private.membership_cycle_events where period_id in (select period_id from cueva_private.membership_cycles where student_id=$1)", [cycleStudent]);
       await admin.query("delete from cueva_private.membership_cycles where student_id=$1", [cycleStudent]);
-      await admin.query("delete from public.cueva_payments where student_id=$1", [cycleStudent]);
+      await admin.query(
+        "delete from public.cueva_payments where id=$1 and period_id in (select id from public.cueva_periods where student_id=$2)",
+        [cyclePayment, cycleStudent],
+      );
       await admin.query("delete from public.cueva_periods where student_id=$1", [cycleStudent]);
       await admin.query("delete from public.cueva_students where id=$1", [cycleStudent]);
       await admin.query("delete from cueva_private.billing_operations where id=$1", [cyclePayment]);
