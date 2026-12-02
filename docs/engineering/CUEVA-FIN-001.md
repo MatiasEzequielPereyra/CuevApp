@@ -160,3 +160,23 @@ primera cuota cuando hace falta y luego sigue el flujo de Storage privado.
 La prueba `tests/e2e/membership-renewal.integration.mjs` se ejecuta en el
 stack aislado fresh. Usa Auth, Storage, Supabase y la interfaz real para la
 primera presentación, aprobación parcial, efectivo, reenvío y navegación.
+
+## FIN-001D — Recordatorios de vencimiento
+
+El mismo worker prepara 3, 0 y −1 días sobre la vigencia confirmada de un
+ciclo. La ventana de cada aviso termina a medianoche de Buenos Aires. Los
+reintentos conocidos conservan su backoff dentro de esa ventana. Si no hubo
+una oportunidad elegible ese día, el worker no recupera el aviso en otra fecha.
+La clave del evento es cuota liquidada más desfase. Cada canal mantiene su
+entrega y cada dispositivo su lease. Una corrección puede actualizar la
+fecha de un evento pendiente que todavía no tuvo intentos.
+
+Antes de iniciar el canal se revalida bajo el lock financiero que el
+vencimiento sigue vigente, el alumno está activo y habilitado y no existe
+un comprobante pendiente en la siguiente cuota. La cancelación conserva
+los intentos anteriores. Un envío que alcanzó el límite de inicio se
+concilia con el resultado observado por el proveedor. Una aceptación de
+transporte no confirma la entrega al dispositivo o al buzón.
+
+Los avisos calendario siguen por su vía existente para las fichas con
+períodos anteriores. Rutinas y comunicados conservan su propio flujo.

@@ -1,3 +1,5 @@
+import type { MembershipReminderDays, ReminderDays } from "./core.ts";
+
 export const NOTIFICATION_CHANNELS = ["email", "internal", "push"] as const;
 
 export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
@@ -20,7 +22,7 @@ export type NotificationDeliveryContext = {
   periodMonth: string;
   dueOn: string;
   balanceCents: string;
-  reminderDays: 5 | 1;
+  reminderDays: ReminderDays | MembershipReminderDays;
   /** Internal lease identity for provider-side, per-target idempotency. */
   deliveryId?: string;
   deliveryLeaseToken?: string;
@@ -118,7 +120,7 @@ export async function dispatchClaimedDeliveries(
           return;
         }
         if (typeof start !== "boolean" && typeof start.balanceCents === "string"
-          && /^[1-9][0-9]*$/.test(start.balanceCents)) {
+          && /^(0|[1-9][0-9]*)$/.test(start.balanceCents)) {
           context = { ...context, balanceCents: start.balanceCents };
         }
       }

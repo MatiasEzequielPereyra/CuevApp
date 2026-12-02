@@ -169,7 +169,7 @@ function buildPushPayload(context: NotificationDeliveryContext): Buffer {
     periodMonth: context.periodMonth,
     balanceCents: context.balanceCents,
     studentActive: true,
-  });
+  }, context.reminderDays);
   return Buffer.from(JSON.stringify({
     title: content.title,
     body: content.body,
@@ -263,7 +263,7 @@ export function createWebPushProvider(
           if (!started?.started) {
             return { status: "cancelled", attemptNumber: Number(claim.attempt_number ?? 0) };
           }
-          if (typeof started.balance_cents !== "string" || !/^[1-9][0-9]*$/.test(started.balance_cents)) {
+          if (typeof started.balance_cents !== "string" || !/^(0|[1-9][0-9]*)$/.test(started.balance_cents)) {
             return { status: "failed", attemptNumber: Number(claim.attempt_number ?? 0) };
           }
           const payload = buildPushPayload({ ...context, balanceCents: started.balance_cents });
