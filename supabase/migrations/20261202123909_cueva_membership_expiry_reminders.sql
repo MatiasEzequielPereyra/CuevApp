@@ -117,7 +117,7 @@ end $$;
 create function public.cueva_membership_reminder_context(p_notification uuid)
 returns table(student_id uuid,student_name text,destination_email text,student_user_id uuid,period_month date,balance_cents text,expires_on date)
 language sql stable security invoker set search_path='' as $$
-  select * from cueva_private.membership_reminder_context(p_period)
+  select * from cueva_private.membership_reminder_context(p_notification)
 $$;
 revoke all on function cueva_private.prepare_membership_reminders(),public.cueva_prepare_membership_reminders(),
   cueva_private.membership_reminder_context(uuid),public.cueva_membership_reminder_context(uuid)
