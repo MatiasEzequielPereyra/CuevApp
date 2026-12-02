@@ -81,8 +81,10 @@ export function createSupabaseNotificationWorker(
       };
     },
     ...providers,
-    markEmailStarted: async (delivery): Promise<NotificationStartResult> => {
-      const { data, error } = await db.rpc("cueva_mark_notification_delivery_started_with_balance", {
+    markEmailStarted: async (delivery, context): Promise<NotificationStartResult> => {
+      const renewal = membershipReminderDay(context.reminderDays);
+      const { data, error } = await db.rpc(renewal
+        ? "cueva_mark_membership_email_started" : "cueva_mark_notification_delivery_started_with_balance", {
         p_delivery_id: delivery.delivery_id,
         p_lease_token: delivery.lease_token,
       });
@@ -90,7 +92,8 @@ export function createSupabaseNotificationWorker(
       const row = Array.isArray(data) ? data[0] : null;
       return row?.started === true && typeof row.balance_cents === "string"
         && /^(0|[1-9][0-9]*)$/.test(row.balance_cents)
-        ? { started: true, balanceCents: row.balance_cents }
+        ? { started: true, balanceCents: row.balance_cents,
+          ...(renewal ? { destinationEmail: row.destination_email ?? null } : {}) }
         : { started: false, balanceCents: null };
     },
     finalize: async (delivery: ClaimedNotificationDelivery, result: ProviderResult) => {

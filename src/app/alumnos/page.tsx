@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { readRenewal, type RenewalSnapshot } from "@/lib/payments/membership";
+import { readRenewal, renewalInterfaceEnabled, type RenewalSnapshot } from "@/lib/payments/membership";
 import { AdminShell } from "@/components/dashboard/admin-dashboard";
 import { BrandMark } from "@/components/brand/brand-mark";
 import { DeleteStudentAction } from "@/components/students/delete-student-action";
@@ -296,10 +296,13 @@ export default async function Students({ searchParams }: { searchParams: Promise
             {q && <input type="hidden" name="q" value={q} />}
             <div className="students-filter-grid">
               {filterKeys.map(key => <div className="students-filter-field" key={key}>
-                <label htmlFor={`students-filter-${key}`}>{filterOptions[key].label}</label>
+                <label htmlFor={`students-filter-${key}`}>{key === "cuota" && renewalInterfaceEnabled()
+                  ? "Estado de membresía" : filterOptions[key].label}</label>
                 <select id={`students-filter-${key}`} name={key} defaultValue={withoutRoutine && key === "estado" ? "active" : withoutRoutine && key === "rutina" ? "unpublished" : filters[key]}>
                   <option value="">Todos</option>
-                  {filterOptions[key].values.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  {filterOptions[key].values.filter(([value]) => key !== "cuota" || renewalInterfaceEnabled()
+                    || (value !== "inactive" && value !== "review"))
+                    .map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </div>)}
             </div>

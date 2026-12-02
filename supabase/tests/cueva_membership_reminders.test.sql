@@ -1,15 +1,15 @@
 begin;
-select plan(18);
+select plan(23);
 
 create temp table membership_notice_fixture as
 select offsets.days,gen_random_uuid() as student,gen_random_uuid() as member,
   gen_random_uuid() as cycle,gen_random_uuid() as successor,
   (clock_timestamp() at time zone 'America/Argentina/Buenos_Aires')::date as today
-from (values (3),(0),(-1),(10)) offsets(days);
+from (values (3),(0),(-1),(4),(10)) offsets(days);
 grant select on membership_notice_fixture to service_role;
 
-insert into auth.users(id,aud,role,email,created_at,updated_at)
-select member,'authenticated','authenticated',member::text||'@example.test',now(),now()
+insert into auth.users(id,aud,role,email,email_confirmed_at,created_at,updated_at)
+select member,'authenticated','authenticated',member::text||'@example.test',now(),now(),now()
 from membership_notice_fixture;
 insert into public.cueva_profiles(user_id,role)
 select member,'alumno' from membership_notice_fixture;
@@ -69,9 +69,15 @@ join public.cueva_notifications n on n.id=claim.notification_id
 join membership_notice_fixture f on f.cycle=n.period_id;
 select is((select count(*)::integer from membership_notice_claim where channel='email'),3,
   'the existing lease RPC claims email on all three dates, including on and after expiry');
-select is((select result.started from membership_notice_claim c
-  cross join lateral public.cueva_mark_notification_delivery_started_with_balance(c.delivery_id,c.lease_token) result
-  where c.reminder_days=-1 and c.channel='email'),true,'normal provider boundary accepts the overdue event');
+reset role;
+update auth.users u set email='current-'||u.email
+from membership_notice_fixture f where u.id=f.member and f.days=-1;
+set local role service_role;
+select is((select result.destination_email from membership_notice_claim c
+  cross join lateral public.cueva_mark_membership_email_started(c.delivery_id,c.lease_token) result
+  where c.reminder_days=-1 and c.channel='email' and result.started),
+  (select 'current-'||member::text||'@example.test' from membership_notice_fixture where days=-1),
+  'provider-start uses the synchronized confirmed address after the claim');
 reset role;
 
 insert into public.cueva_periods(id,student_id,month,due_on,cents,price_id,actor,renewal_cycle)
@@ -92,11 +98,37 @@ select is((select result.started from membership_notice_claim c
 select is((select result.started from membership_notice_claim c
   cross join lateral public.cueva_mark_notification_delivery_started_with_balance(c.delivery_id,c.lease_token) result
   where c.reminder_days=3 and c.channel='email'),false,'settlement after claiming stops the provider');
-select results_eq($$select n.cancellation_reason from public.cueva_notifications n
-  join membership_notice_fixture f on f.cycle=n.period_id where f.days in (0,3) order by f.days$$,
-  $$values ('renewal_receipt_pending'::text),('renewal_no_longer_due'::text)$$,
-  'cancellation records the actual financial reason');
+select is((select n.cancellation_reason from public.cueva_notifications n
+  join membership_notice_fixture f on f.cycle=n.period_id where f.days=3),
+  'renewal_no_longer_due','approved renewal cancels the old event with its reason');
+select is((select d.attempt_count::integer from public.cueva_notification_deliveries d
+  join membership_notice_claim c on c.delivery_id=d.id where c.reminder_days=0 and c.channel='email'),
+  0,'a lease blocked by a pending receipt has not attempted a provider');
 select is(public.cueva_prepare_membership_reminders(),0,'pending receipt and confirmed renewal cannot be requeued');
+reset role;
+update public.cueva_payment_receipts r set state='rejected',resolved_at=now(),resolved_by=f.member,
+  review_operation=gen_random_uuid(),review_input='{}',rejection_reason='Prueba sintética'
+from membership_notice_fixture f where f.days=0 and r.period_id=f.successor;
+set local role service_role;
+select is((select count(*)::integer from public.cueva_claim_notification_deliveries(25,300) renewed
+  join membership_notice_claim c on c.delivery_id=renewed.delivery_id
+  where c.reminder_days=0 and c.channel='email' and renewed.lease_token<>c.lease_token),
+  1,'rejection restores the same delivery within the local day under a new lease');
+reset role;
+
+insert into public.cueva_notifications(id,period_id,reminder_days,due_on,scheduled_at,membership_due_on)
+select '9ee10000-1000-4000-8000-100000000002',cycle,3,today+2,now()+interval '1 day',today+4
+from membership_notice_fixture where days=4;
+insert into public.cueva_notification_deliveries(notification_id,channel,next_attempt_at)
+values ('9ee10000-1000-4000-8000-100000000002','email',now()+interval '1 day');
+update cueva_private.membership_due_adjustments a set corrected_due=f.today+3
+from membership_notice_fixture f where a.period_id=f.cycle and f.days=4;
+select is((select reason from cueva_private.guard_notification_period('9ee10000-1000-4000-8000-100000000002')),
+  'renewal_due_changed','provider rejects a superseded membership date');
+set local role service_role;
+select is(public.cueva_prepare_membership_reminders(),3,'corrected date restores never-started channels');
+select is((select n.membership_due_on from public.cueva_notifications n where n.id='9ee10000-1000-4000-8000-100000000002'),
+  (select today+3 from membership_notice_fixture where days=4),'corrected event keeps exactly the same identity');
 reset role;
 insert into public.cueva_notifications(period_id,reminder_days,due_on,scheduled_at,membership_due_on)
 select cycle,0,today,now()-interval '1 day',today-1 from membership_notice_fixture where days=-1;

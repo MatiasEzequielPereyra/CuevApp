@@ -107,6 +107,7 @@ declare
   amount bigint;
   due date;
   state text;
+  needs_review boolean;
   history jsonb;
   receipts jsonb;
 begin
@@ -118,19 +119,14 @@ begin
   where c.student_id=target and not exists (
     select 1 from cueva_private.membership_cycles successor where successor.previous_period_id=c.period_id
   );
-  if exists(select 1 from public.cueva_periods p where p.student_id=target and not p.renewal_cycle)
+  needs_review := exists(select 1 from public.cueva_periods p where p.student_id=target and not p.renewal_cycle)
     or exists(select 1 from cueva_private.membership_cycles c
       left join lateral (select e.kind from cueva_private.membership_cycle_events e
         where e.period_id=c.period_id order by e.event_no desc limit 1) last on true
-      where c.student_id=target and c.period_id<>latest.period_id and last.kind is distinct from 'settled') then
-    return jsonb_build_object('state','review_required','active',active_student,'today',today);
-  end if;
+      where c.student_id=target and c.period_id<>latest.period_id and last.kind is distinct from 'settled');
 
   select e.* into last_event from cueva_private.membership_cycle_events e
   where e.period_id=latest.period_id order by e.event_no desc limit 1;
-  if last_event.kind='review_required' then
-    return jsonb_build_object('state','review_required','active',active_student,'today',today);
-  end if;
 
   select c.period_id, last.event_no,
     cueva_private.membership_effective_due(last.event_no,last.expires_on) as expires_on
@@ -175,6 +171,11 @@ begin
   left join lateral (select e.* from cueva_private.membership_cycle_events e
     where e.period_id=p.id order by e.event_no desc limit 1) last on true
   where c.student_id=target;
+
+  if needs_review or last_event.kind='review_required' then
+    return jsonb_build_object('state','review_required','active',active_student,'today',today,
+      'enabled',cueva_private.membership_enabled(),'history',history);
+  end if;
 
   return jsonb_build_object('state',case when active_student then state else 'inactive' end,
     'enabled',cueva_private.membership_enabled(),
@@ -401,10 +402,14 @@ declare
   cycle cueva_private.membership_cycles;
   last_event cueva_private.membership_cycle_events;
   previous_event cueva_private.membership_cycle_events;
+  original_settlement cueva_private.membership_cycle_events;
+  successor cueva_private.membership_cycles;
   effective_date date;
   dates record;
   previous_due date;
   previous_anchor smallint;
+  restored_due date;
+  restored_anchor smallint;
   today date := (now() at time zone 'America/Argentina/Buenos_Aires')::date;
 begin
   select c.* into cycle from cueva_private.membership_cycles c where c.period_id=new.period_id;
@@ -420,13 +425,10 @@ begin
     raise exception 'Ciclo ya confirmado' using errcode='23505';
   end if;
 
-  -- Reconfirming an earlier cycle with a successor cannot silently change
-  -- later coverage. Keep the real payment, but record review-required.
-  if exists(select 1 from cueva_private.membership_cycles c where c.previous_period_id=new.period_id)
-    or exists(select 1 from cueva_private.membership_cycles c
+  if exists(select 1 from cueva_private.membership_cycles c
       left join lateral (select e.kind from cueva_private.membership_cycle_events e
         where e.period_id=c.period_id order by e.event_no desc limit 1) e on true
-      where c.student_id=cycle.student_id and c.period_id<>new.period_id
+      where c.student_id=cycle.student_id and c.opened_at<cycle.opened_at
         and e.kind is distinct from 'settled')
   then
     insert into cueva_private.membership_cycle_events(period_id,kind,payment_id)
@@ -451,9 +453,29 @@ begin
   previous_anchor := case when previous_due=previous_event.expires_on then previous_event.anchor_day
     else extract(day from previous_due)::smallint end;
   select * into dates from cueva_private.membership_cycle_dates(effective_date,previous_due,previous_anchor);
+  restored_due := dates.expires_on;
+  restored_anchor := dates.anchor_day;
+  select c.* into successor from cueva_private.membership_cycles c where c.previous_period_id=new.period_id;
+  if found then
+    -- The successor used the settlement in effect when it opened. Restore
+    -- only exactly equivalent coverage and preserve that successor untouched.
+    select e.* into original_settlement from cueva_private.membership_cycle_events e
+      where e.period_id=new.period_id and e.kind='settled' and e.recorded_at<=successor.opened_at
+      order by e.event_no desc limit 1;
+    if dates.starts_on is distinct from original_settlement.starts_on
+      or dates.expires_on is distinct from original_settlement.expires_on
+      or dates.anchor_day is distinct from original_settlement.anchor_day then
+      insert into cueva_private.membership_cycle_events(period_id,kind,payment_id)
+        values(new.period_id,'review_required',new.id);
+      return new;
+    end if;
+    restored_due := cueva_private.membership_effective_due(original_settlement.event_no,original_settlement.expires_on);
+    restored_anchor := case when restored_due=original_settlement.expires_on then original_settlement.anchor_day
+      else extract(day from restored_due)::smallint end;
+  end if;
   insert into cueva_private.membership_cycle_events(
     period_id,kind,payment_id,starts_on,expires_on,anchor_day
-  ) values(new.period_id,'settled',new.id,dates.starts_on,dates.expires_on,dates.anchor_day);
+  ) values(new.period_id,'settled',new.id,dates.starts_on,restored_due,restored_anchor);
   return new;
 end $$;
 

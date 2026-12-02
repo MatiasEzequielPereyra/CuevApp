@@ -55,6 +55,21 @@ test("procesa email, interno y push de forma independiente", async () => {
   assert.equal(deps.finalized.find(item => item.delivery.channel === "email").result.errorCode, "provider_error");
 });
 
+test("envía a la dirección confirmada al iniciar el proveedor", async () => {
+  const recipients = [];
+  const deps = dependencies({
+    markEmailStarted: async () => ({ started: true, balanceCents: "0", destinationEmail: "current@example.test" }),
+    sendEmail: async value => {
+      recipients.push(value.destinationEmail);
+      assert.equal(value.balanceCents, "0");
+      return { outcome: "sent" };
+    },
+  });
+  const result = await dispatchClaimedDeliveries([delivery("email")], deps);
+  assert.equal(result.finalized, 1);
+  assert.deepEqual(recipients, ["current@example.test"]);
+});
+
 test("un resultado fallido no bloquea los otros canales", async () => {
   const deps = dependencies({
     sendEmail: async () => ({ outcome: "failed", errorCode: "brevo_unavailable" }),

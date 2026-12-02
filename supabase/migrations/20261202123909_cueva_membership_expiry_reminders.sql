@@ -77,10 +77,19 @@ begin
     insert into public.cueva_notifications as n(period_id,reminder_days,due_on,scheduled_at,membership_due_on)
     select c.period_id,c.days,local_day+1,c.scheduled_at,c.expires_on from candidates c
     on conflict (period_id,reminder_days) where membership_due_on is not null do update
-      set due_on=excluded.due_on,scheduled_at=excluded.scheduled_at,membership_due_on=excluded.membership_due_on
-      where n.status='pending' and n.membership_due_on is distinct from excluded.membership_due_on
+      set due_on=excluded.due_on,scheduled_at=excluded.scheduled_at,membership_due_on=excluded.membership_due_on,
+        status='pending',cancellation_reason=null
+      where (n.status='pending' or n.cancellation_reason='renewal_due_changed')
+        and n.membership_due_on is distinct from excluded.membership_due_on
         and not exists(select 1 from public.cueva_notification_deliveries d
-          where d.notification_id=n.id and (d.status<>'pending' or d.attempt_count<>0))
+          where d.notification_id=n.id and (
+            d.status not in ('pending','cancelled') or d.provider_started_at is not null
+            or exists(select 1 from public.cueva_notification_attempts a where a.delivery_id=d.id)
+            or exists(select 1 from public.cueva_notification_inbox i where i.delivery_id=d.id)
+            or exists(select 1 from public.cueva_notification_push_deliveries c
+              where c.delivery_id=d.id and (c.provider_started_at is not null
+                or exists(select 1 from public.cueva_notification_push_attempts a where a.push_delivery_id=c.id)))
+          ))
     returning n.id,n.period_id,n.scheduled_at
   )
   insert into public.cueva_notification_deliveries as d(notification_id,channel,next_attempt_at)
@@ -90,9 +99,17 @@ begin
   left join public.cueva_notification_preferences pref on pref.student_id=p.student_id
   cross join (values ('email'),('internal'),('push')) channels(channel)
   where channels.channel<>'push' or pref.push_enabled is distinct from false
-  on conflict (notification_id,channel) do update set next_attempt_at=excluded.next_attempt_at
-    where d.status='pending' and d.attempt_count=0;
+  on conflict (notification_id,channel) do update
+    set status='pending',next_attempt_at=excluded.next_attempt_at,attempt_count=0,last_attempt_at=null,last_error_code=null
+    where (d.status='pending' and d.attempt_count=0) or d.last_error_code='renewal_due_changed';
   get diagnostics prepared=row_count;
+  update public.cueva_notification_push_deliveries c
+  set status='pending',attempt_count=0,next_attempt_at=n.scheduled_at,last_attempt_at=null,last_error_code=null
+  from public.cueva_notifications n
+  where c.notification_id=n.id and n.status='pending' and n.membership_due_on is not null
+    and n.due_on=local_day+1 and c.status='cancelled'
+    and c.last_error_code='push_notification_no_longer_pending'
+    and not exists(select 1 from public.cueva_notification_push_attempts a where a.push_delivery_id=c.id);
   return prepared;
 end $$;
 
@@ -109,7 +126,7 @@ begin
     raise exception 'Acceso restringido' using errcode='42501';
   end if;
   return query
-    select s.id,concat_ws(' ',s.first_name,s.last_name),s.email,r.user_id,p.month,coalesce(coverage.balance,0)::text,n.membership_due_on
+    select s.id,concat_ws(' ',s.first_name,s.last_name),null::text,r.user_id,p.month,coalesce(coverage.balance,0)::text,n.membership_due_on
     from public.cueva_notifications n
     join public.cueva_periods p on p.id=n.period_id and p.renewal_cycle
     join public.cueva_students s on s.id=p.student_id
@@ -129,6 +146,40 @@ revoke all on function cueva_private.prepare_membership_reminders(),public.cueva
 grant execute on function cueva_private.prepare_membership_reminders(),public.cueva_prepare_membership_reminders(),
   cueva_private.membership_reminder_context(uuid),public.cueva_membership_reminder_context(uuid)
   to service_role;
+
+create function cueva_private.mark_membership_email_started(p_delivery_id uuid,p_lease_token uuid)
+returns table(started boolean,balance_cents text,destination_email text)
+language plpgsql security definer set search_path='' as $$
+declare
+  recipient text;
+begin
+  if coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'role','') <> 'service_role' then
+    raise exception 'Acceso restringido' using errcode='42501';
+  end if;
+  perform pg_advisory_xact_lock(903004001);
+  select case when u.id is not null then s.email end into recipient
+  from public.cueva_notification_deliveries d
+  join public.cueva_notifications n on n.id=d.notification_id and n.membership_due_on is not null
+  join public.cueva_periods p on p.id=n.period_id
+  join public.cueva_students s on s.id=p.student_id
+  left join cueva_private.student_notice_recipients r on r.student_id=s.id
+  left join auth.users u on u.id=r.user_id and u.email_confirmed_at is not null and lower(btrim(u.email))=s.email
+  where d.id=p_delivery_id and d.channel='email'
+  for share of s;
+  if not found then return query select false,null::text,null::text; return; end if;
+  return query select result.started,result.balance_cents,case when result.started then recipient end
+  from cueva_private.mark_notification_delivery_started_with_balance(p_delivery_id,p_lease_token) result;
+end $$;
+
+create function public.cueva_mark_membership_email_started(p_delivery_id uuid,p_lease_token uuid)
+returns table(started boolean,balance_cents text,destination_email text)
+language sql security invoker set search_path='' as $$
+  select * from cueva_private.mark_membership_email_started($1,$2)
+$$;
+revoke all on function cueva_private.mark_membership_email_started(uuid,uuid),
+  public.cueva_mark_membership_email_started(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function cueva_private.mark_membership_email_started(uuid,uuid),
+  public.cueva_mark_membership_email_started(uuid,uuid) to service_role;
 
 create or replace function cueva_private.notifications_worker_snapshot()
 returns table (
@@ -320,13 +371,31 @@ begin
   elsif v_notification.membership_due_on is not null then
     select * into v_membership from cueva_private.membership_reminder_status(v_period.student_id);
     v_balance := coalesce(v_membership.balance,0);
-    if v_membership.period_id is distinct from v_period.id
-      or v_membership.expires_on is distinct from v_notification.membership_due_on then
+    if v_membership.period_id is distinct from v_period.id then
       v_reason := 'renewal_no_longer_due';
-    elsif v_membership.pending_receipt then
-      v_reason := 'renewal_receipt_pending';
+    elsif v_membership.expires_on is distinct from v_notification.membership_due_on then
+      v_reason := 'renewal_due_changed';
     elsif v_notification.due_on <= (v_now at time zone 'America/Argentina/Buenos_Aires')::date then
       v_reason := 'due_date_passed';
+    elsif v_membership.pending_receipt then
+      -- Release only reservations that never reached a provider or the inbox.
+      -- Actual attempts (including an in-flight push target) keep their leases.
+      update public.cueva_notification_push_deliveries child
+      set status='pending',attempt_count=attempt_count-1,last_attempt_at=null,
+        lease_token=null,lease_expires_at=null,updated_at=v_now
+      where child.notification_id=p_notification_id and child.status='processing'
+        and child.provider_started_at is null;
+      update public.cueva_notification_deliveries d
+      set status='pending',attempt_count=attempt_count-1,last_attempt_at=null,
+        lease_token=null,lease_expires_at=null,updated_at=v_now
+      where d.notification_id=p_notification_id and d.status='processing'
+        and d.provider_started_at is null
+        and not exists(select 1 from public.cueva_notification_inbox i where i.delivery_id=d.id)
+        and not exists(select 1 from public.cueva_notification_push_deliveries c where c.delivery_id=d.id
+          and (c.provider_started_at is not null or exists(select 1 from public.cueva_notification_push_attempts a
+            where a.push_delivery_id=c.id and a.attempted_at>=d.last_attempt_at)));
+      return query select false,v_balance::text,'renewal_receipt_pending'::text;
+      return;
     elsif v_notification.scheduled_at > v_now then
       return query select false, v_balance::text, 'scheduled_later'::text;
       return;

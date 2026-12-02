@@ -145,7 +145,10 @@ El cambio de vigencia requiere el vencimiento esperado, motivo y operación.
 Se agrega evidencia asociada a la liquidación, sin reescribir sus fechas ni
 el importe. El nuevo ciclo toma el vencimiento corregido y su día ancla.
 Los casos con sucesor ya abierto requieren conciliación antes de corregir.
-Las anulaciones conservan la lógica de reapertura y revisión de B1.
+Las anulaciones conservan la lógica de reapertura y revisión de B1. Una
+reposición que reproduce las fechas y el ancla con que se abrió el sucesor
+restaura la cobertura mediante otro evento. Si cambia esa base, la apertura
+queda en revisión con ciclos y comprobantes visibles.
 
 ## FIN-001C — Paneles y primer comprobante
 
@@ -173,8 +176,12 @@ fecha de un evento pendiente que todavía no tuvo intentos.
 
 Antes de iniciar el canal se revalida bajo el lock financiero que el
 vencimiento sigue vigente, el alumno está activo y habilitado y no existe
-un comprobante pendiente en la siguiente cuota. La cancelación conserva
-los intentos anteriores. Un envío que alcanzó el límite de inicio se
+un comprobante pendiente en la siguiente cuota. Un comprobante pendiente
+libera las reservas de canales que todavía no habían salido. Si se rechaza
+dentro del mismo día, el worker puede reclamar la misma entrega con otra
+reserva. Los avisos por correo resuelven el destinatario confirmado en el
+inicio del proveedor. La cancelación conserva los intentos anteriores.
+Un envío que alcanzó el límite de inicio se
 concilia con el resultado observado por el proveedor. Una aceptación de
 transporte no confirma la entrega al dispositivo o al buzón.
 
@@ -240,6 +247,8 @@ con las migraciones conservadas. Después de incorporar un ciclo, el rollback
 operativo consiste en fijar `paused=true` en la fila única mediante la
 operación autorizada, conservando los lectores de ciclos. La pausa impide
 abrir, incorporar, corregir vigencias y empezar nuevos envíos de renovación.
+Los cambios del control privado se realizan bajo el lock transaccional del
+ledger `pg_advisory_xact_lock(903004001)`.
 Las obligaciones ya abiertas y sus comprobantes siguen disponibles para
 conciliación y los envíos iniciados conservan sus resultados. Conciliar
 intentos inciertos antes de reanudar. Las vigencias incorporadas, pagos y

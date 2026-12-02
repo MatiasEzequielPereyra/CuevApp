@@ -1,7 +1,8 @@
 import type { studentAdmin } from "./server";
+import { readRenewal, type RenewalSnapshot } from "../payments/membership.ts";
 
 type Client = NonNullable<Awaited<ReturnType<typeof studentAdmin>>>;
-export type QuotaState = "paid" | "pending" | "overdue" | "missing" | "unknown";
+export type QuotaState = "paid" | "pending" | "overdue" | "missing" | "unknown" | "inactive" | "review";
 export type RoutineState = "published" | "draft" | "missing" | "unknown";
 export type AccessState = "registered" | "invited" | "pending" | "review" | "missing" | "unknown";
 export type StudentOverview = {
@@ -13,6 +14,7 @@ export const unavailableOverview: StudentOverview = {
 };
 export const quotaLabels: Record<QuotaState, string> = {
   paid: "Al día", pending: "Pendiente", overdue: "Vencida", missing: "Sin período", unknown: "No disponible",
+  inactive: "Inactiva", review: "Requiere conciliación",
 };
 export const routineLabels: Record<RoutineState, string> = {
   published: "Publicada", draft: "Borrador", missing: "Sin rutina", unknown: "No disponible",
@@ -67,6 +69,14 @@ export function readQuota(snapshot: unknown, today: string): Pick<StudentOvervie
   } catch { return unknown; }
 }
 
+function readRenewalQuota(snapshot: RenewalSnapshot): Pick<StudentOverview, "quota" | "balance" | "dueOn"> {
+  const coverage = { balance: snapshot.balance ?? null, dueOn: snapshot.expires_on ?? null };
+  if (!snapshot.active) return { ...coverage, quota: "inactive" };
+  if (snapshot.state === "review_required") return { ...coverage, quota: "review" };
+  if (snapshot.days_remaining != null) return { ...coverage, quota: snapshot.days_remaining < 0 ? "overdue" : "paid" };
+  return { ...coverage, quota: snapshot.period_id ? "pending" : "missing" };
+}
+
 // Reuse the existing canonical financial RPC, including reversal and partial-payment
 // semantics. Bounded parallelism prevents one large fanout; never call it with null.
 export async function loadStudentOverviews(client: Client, ids: string[], today: string) {
@@ -89,9 +99,15 @@ export async function loadStudentOverviews(client: Client, ids: string[], today:
     for (let start = 0; start < chunk.length; start += 8) {
       await Promise.all(chunk.slice(start, start + 8).map(async id => {
         try {
-          const response = await client.rpc("cueva_billing_snapshot", { student: id });
           const state = result.get(id);
-          if (state && !response.error) Object.assign(state, readQuota(response.data, today));
+          const renewal = await readRenewal(client, id);
+          if (!state || renewal.unavailable) return;
+          if (renewal.snapshot) {
+            Object.assign(state, readRenewalQuota(renewal.snapshot));
+          } else {
+            const response = await client.rpc("cueva_billing_snapshot", { student: id });
+            if (!response.error) Object.assign(state, readQuota(response.data, today));
+          }
         } catch { /* A failed read leaves the quota unknown. */ }
       }));
     }

@@ -1,5 +1,5 @@
 begin;
-select plan(81);
+select plan(89);
 select ok(not has_function_privilege('anon','cueva_private.membership_prepare_cycle(uuid,uuid)','EXECUTE'),'anon cannot call private preparation');
 select ok(not has_table_privilege('anon','cueva_private.membership_cycles','INSERT'),'anon cannot insert cycle');
 select ok(not has_table_privilege('anon','cueva_private.membership_cycle_events','UPDATE'),'anon cannot rewrite events');
@@ -65,8 +65,8 @@ select is(cueva_private.membership_prepare_cycle('f7100000-0000-4000-8000-000000
 select is((select cents from public.cueva_periods where id=(select period_id from cycle_test_ids where name='first')),10000::bigint,'price snapshot in cents');
 select throws_ok($q$select cueva_private.membership_prepare_cycle('f7100000-0000-4000-8000-000000000001'::uuid,(select period_id from cycle_test_ids where name='first'))$q$,'P0001',null,'cannot renew unpaid first quota');
 set local role authenticated;
-select is(public.cueva_billing_write('f7400000-0000-4000-8000-000000000010',jsonb_build_object('kind','payment','student_id','f7100000-0000-4000-8000-000000000001','period_id',(select period_id from cycle_test_ids where name='first'),'cents','4000','paid_on',(now() at time zone 'America/Argentina/Buenos_Aires')::date,'method','efectivo')),'f7400000-0000-4000-8000-000000000010'::uuid,'partial payment accepted');
-select is(public.cueva_billing_write('f7400000-0000-4000-8000-000000000010',jsonb_build_object('kind','payment','student_id','f7100000-0000-4000-8000-000000000001','period_id',(select period_id from cycle_test_ids where name='first'),'cents','4000','paid_on',(now() at time zone 'America/Argentina/Buenos_Aires')::date,'method','efectivo')),'f7400000-0000-4000-8000-000000000010'::uuid,'partial replay no duplicate');
+select is(public.cueva_billing_write('f7400000-0000-4000-8000-000000000010',jsonb_build_object('kind','payment','student_id','f7100000-0000-4000-8000-000000000001','period_id',(select period_id from cycle_test_ids where name='first'),'cents','4000','paid_on',(now() at time zone 'America/Argentina/Buenos_Aires')::date-2,'method','efectivo')),'f7400000-0000-4000-8000-000000000010'::uuid,'partial payment accepted');
+select is(public.cueva_billing_write('f7400000-0000-4000-8000-000000000010',jsonb_build_object('kind','payment','student_id','f7100000-0000-4000-8000-000000000001','period_id',(select period_id from cycle_test_ids where name='first'),'cents','4000','paid_on',(now() at time zone 'America/Argentina/Buenos_Aires')::date-2,'method','efectivo')),'f7400000-0000-4000-8000-000000000010'::uuid,'partial replay no duplicate');
 select throws_ok($q$select public.cueva_billing_write('f7400000-0000-4000-8000-000000000011',jsonb_build_object('kind','payment','student_id','f7100000-0000-4000-8000-000000000001','period_id',(select period_id from cycle_test_ids where name='first'),'cents','6001','paid_on',(now() at time zone 'America/Argentina/Buenos_Aires')::date,'method','efectivo'))$q$,'P0001',null,'excess rejected');
 select throws_ok($q$select public.cueva_billing_write('f7400000-0000-4000-8000-000000000012',jsonb_build_object('kind','payment','student_id','f7100000-0000-4000-8000-000000000001','period_id',(select period_id from cycle_test_ids where name='first'),'cents','6000','paid_on',(now() at time zone 'America/Argentina/Buenos_Aires')::date+1,'method','efectivo'))$q$,'22023',null,'future payment rejected');
 reset role;
@@ -105,13 +105,26 @@ select is(public.cueva_billing_write('f7400000-0000-4000-8000-000000000017',json
 reset role;
 select throws_ok($q$select cueva_private.membership_prepare_cycle('f7100000-0000-4000-8000-000000000001'::uuid,(select period_id from cycle_test_ids where name='next'))$q$,'P0001',null,'earlier reopened cycle blocks new obligations');
 set local role authenticated;
-select is(public.cueva_billing_write('f7400000-0000-4000-8000-000000000018',jsonb_build_object('kind','payment','student_id','f7100000-0000-4000-8000-000000000001','period_id',(select period_id from cycle_test_ids where name='first'),'cents','6000','paid_on',(now() at time zone 'America/Argentina/Buenos_Aires')::date,'method','efectivo')),'f7400000-0000-4000-8000-000000000018'::uuid,'ledger accepts real replacement payment');
+select is(public.cueva_billing_write('f7400000-0000-4000-8000-000000000018',jsonb_build_object('kind','payment','student_id','f7100000-0000-4000-8000-000000000001','period_id',(select period_id from cycle_test_ids where name='first'),'cents','6000','paid_on',(now() at time zone 'America/Argentina/Buenos_Aires')::date-1,'method','efectivo')),'f7400000-0000-4000-8000-000000000018'::uuid,'ledger accepts replacement with a differing effective date');
 reset role;
 select is((select kind from cueva_private.membership_cycle_events where period_id=(select period_id from cycle_test_ids where name='first') order by event_no desc limit 1),'review_required'::text,'earlier reconfirmation does not rewrite successor');
 select is((select kind from cueva_private.membership_cycle_events where period_id=(select period_id from cycle_test_ids where name='next') order by event_no desc limit 1),'settled'::text,'later historical settlement remains intact');
 select throws_ok($q$select cueva_private.membership_prepare_cycle('f7100000-0000-4000-8000-000000000001'::uuid,(select period_id from cycle_test_ids where name='next'))$q$,'P0001',null,'unresolved review still blocks further obligations');
 select is((select count(*)::integer from public.cueva_periods where student_id='f7100000-0000-4000-8000-000000000001'),2,'only two cycle obligations exist');
 select is((select count(*)::integer from public.cueva_payments where period_id=(select period_id from cycle_test_ids where name='first')),4,'all original and replacement movements retained');
+set local role authenticated;
+select is(public.cueva_billing_write('f7400000-0000-4000-8000-000000000028',jsonb_build_object(
+ 'kind','reverse','student_id','f7100000-0000-4000-8000-000000000001','payment_id','f7400000-0000-4000-8000-000000000018',
+ 'reason','Fecha efectiva incorrecta')),'f7400000-0000-4000-8000-000000000028'::uuid,'ambiguous replacement can be reversed');
+select is(public.cueva_billing_write('f7400000-0000-4000-8000-000000000029',jsonb_build_object(
+ 'kind','payment','student_id','f7100000-0000-4000-8000-000000000001','period_id',(select period_id from cycle_test_ids where name='first'),
+ 'cents','6000','paid_on',(now() at time zone 'America/Argentina/Buenos_Aires')::date,'method','efectivo')),
+ 'f7400000-0000-4000-8000-000000000029'::uuid,'equivalent replacement is recorded');
+reset role;
+select is((select kind from cueva_private.membership_cycle_events where period_id=(select period_id from cycle_test_ids where name='first')
+ order by event_no desc limit 1),'settled','equivalent replacement restores the prior coverage');
+select ok(cueva_private.membership_prepare_cycle('f7100000-0000-4000-8000-000000000001',
+ (select period_id from cycle_test_ids where name='next')) is not null,'successor chain can continue after equivalent replacement');
 
 -- B2 exercises the actual API privileges and the rollout boundary.
 select ok(not has_function_privilege('anon','public.cueva_membership_open(uuid,uuid)','EXECUTE'),'visitor cannot open a quota');
@@ -200,6 +213,17 @@ select throws_ok($q$select public.cueva_membership_adjust_due('f7400000-0000-400
  current_date,current_date+1,'Corrección sintética')$q$,'P0001',null,'correction with existing successor requires review');
 select is(public.cueva_membership_cycle_snapshot('f7100000-0000-4000-8000-000000000004')->>'state','open',
  'opened successor is returned to admin with prior confirmed coverage');
+select is(public.cueva_billing_write('f7400000-0000-4000-8000-000000000031',jsonb_build_object(
+ 'kind','reverse','student_id','f7100000-0000-4000-8000-000000000004','payment_id','f7400000-0000-4000-8000-000000000022',
+ 'reason','Conservar comprobante durante la revisión')),'f7400000-0000-4000-8000-000000000031'::uuid,
+ 'a settled cycle with a successor can be reversed with audit');
+select is(public.cueva_membership_cycle_snapshot('f7100000-0000-4000-8000-000000000004')->>'state','review_required',
+ 'ambiguity blocks coverage and new opens');
+select is(jsonb_array_length(public.cueva_membership_cycle_snapshot('f7100000-0000-4000-8000-000000000004')->'history'),2,
+ 'review keeps both cycles readable');
+select ok(exists(select 1 from jsonb_array_elements(public.cueva_membership_cycle_snapshot('f7100000-0000-4000-8000-000000000004')->'history') h
+ cross join lateral jsonb_array_elements(h->'receipts') r where r->>'id'='f7400000-0000-4000-8000-000000000021'),
+ 'review preserves the student receipt reference on its original quota');
 reset role;
 select * from finish();
 rollback;

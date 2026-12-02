@@ -34,14 +34,14 @@ export type ProviderResult =
   | { outcome: "unknown"; errorCode: string }
   | { outcome: "skipped"; errorCode: string };
 
-export type NotificationStartResult = boolean | { started: boolean; balanceCents?: string | null };
+export type NotificationStartResult = boolean | { started: boolean; balanceCents?: string | null; destinationEmail?: string | null };
 
 export type NotificationDispatcherDependencies = {
   loadContext(notificationId: string, delivery: ClaimedNotificationDelivery): Promise<NotificationDeliveryContext>;
   sendEmail(context: NotificationDeliveryContext): Promise<ProviderResult>;
   createInternal(context: NotificationDeliveryContext): Promise<ProviderResult>;
   sendPush(context: NotificationDeliveryContext): Promise<ProviderResult>;
-  markEmailStarted(delivery: ClaimedNotificationDelivery): Promise<NotificationStartResult>;
+  markEmailStarted(delivery: ClaimedNotificationDelivery, context: NotificationDeliveryContext): Promise<NotificationStartResult>;
   finalize(
     delivery: ClaimedNotificationDelivery,
     result: ProviderResult,
@@ -113,7 +113,7 @@ export async function dispatchClaimedDeliveries(
     try {
       let context = await dependencies.loadContext(delivery.notification_id, delivery);
       if (delivery.channel === "email") {
-        const start = await dependencies.markEmailStarted(delivery);
+        const start = await dependencies.markEmailStarted(delivery, context);
         const started = typeof start === "boolean" ? start : start.started;
         if (!started) {
           summary.stale += 1;
@@ -122,6 +122,9 @@ export async function dispatchClaimedDeliveries(
         if (typeof start !== "boolean" && typeof start.balanceCents === "string"
           && /^(0|[1-9][0-9]*)$/.test(start.balanceCents)) {
           context = { ...context, balanceCents: start.balanceCents };
+        }
+        if (typeof start !== "boolean" && start.destinationEmail !== undefined) {
+          context = { ...context, destinationEmail: start.destinationEmail };
         }
       }
       result = await providerFor(delivery.channel, dependencies)(context);

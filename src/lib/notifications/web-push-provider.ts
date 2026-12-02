@@ -1,6 +1,6 @@
 import { createCipheriv, createECDH, createPrivateKey, hkdfSync, randomBytes, sign } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { formatReminderContent } from "./core.ts";
+import { formatReminderContent, membershipReminderDay } from "./core.ts";
 import type { NotificationDeliveryContext, ProviderResult } from "./dispatcher.ts";
 
 type PushSubscriptionRow = {
@@ -261,7 +261,8 @@ export function createWebPushProvider(
           }
           const started = firstRpcRow<PushStartRow>(startedResponse.data);
           if (!started?.started) {
-            return { status: "cancelled", attemptNumber: Number(claim.attempt_number ?? 0) };
+            return { status: membershipReminderDay(context.reminderDays) ? "pending" : "cancelled",
+              attemptNumber: Number(claim.attempt_number ?? 0) };
           }
           if (typeof started.balance_cents !== "string" || !/^(0|[1-9][0-9]*)$/.test(started.balance_cents)) {
             return { status: "failed", attemptNumber: Number(claim.attempt_number ?? 0) };

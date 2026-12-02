@@ -45,7 +45,8 @@ function RenewalDetails({ data }: { data: RenewalSnapshot }) {
   const receipt = receipts.find(item => item.state === "pending") ?? receipts[0]
     ?? (!data.period_id ? history.find(cycle => cycle.id === data.covered_period_id)?.receipts?.[0] : undefined);
   const days = data.days_remaining;
-  const state = !data.active ? "Inactiva" : days == null ? "Sin vigencia confirmada"
+  const state = data.state === "review_required" ? "Requiere conciliación"
+    : !data.active ? "Inactiva" : days == null ? "Sin vigencia confirmada"
       : days < 0 ? "Vencida" : days <= 3 ? "Próxima a vencer" : "Al día";
   return <>
     <div className="membership-summary">
@@ -151,7 +152,7 @@ export default async function MembershipPage() {
   const data = snapshot as Membership | null;
   const files = receiptPeriods.error ? null : receiptPeriods.data as Record<string, ReceiptPeriod> | null;
   const needsReview = renewal.snapshot?.state === "review_required";
-  const currentRenewal = needsReview ? null : renewal.snapshot;
+  const currentRenewal = needsReview && !renewal.snapshot?.history?.length ? null : renewal.snapshot;
   return <StudentShell active="membresia">
     <StudentPageHeading title="Mi Membresía" />
     {needsReview && <p className="student-note" role="status">El gimnasio tiene que revisar tu historial antes de abrir otra cuota.</p>}
