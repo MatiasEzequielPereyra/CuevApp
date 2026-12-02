@@ -66,9 +66,10 @@ export function ReceiptUpload({ period, expectedPrevious = null, owner, cents, d
       let bindingValid = true;
       if (binding) {
         const current = await freshTransferQuote();
-        const same = current && (transferFingerprint(current) === transferFingerprint(binding)
-          || (!binding.period && openedPeriod.current && current.period === openedPeriod.current
-            && transferFingerprint(current) === transferFingerprint({ ...binding, period: current.period })));
+        const openedSameOffer = current?.period && !binding.period
+          && transferFingerprint(current) === transferFingerprint({ ...binding, period: current.period });
+        if (openedSameOffer) openedPeriod.current = current.period;
+        const same = current && (openedSameOffer || transferFingerprint(current) === transferFingerprint(binding));
         bindingValid = Boolean(same);
         if (!bindingValid && !submitAttempted.current) {
           throw new Error("Cambió la cuota o el destino. Recargá Mi Membresía y revisá los datos antes de enviar.");
