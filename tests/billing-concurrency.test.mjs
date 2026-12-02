@@ -9,6 +9,8 @@ const userId = randomUUID();
 const sessionId = randomUUID();
 const studentId = randomUUID();
 const priceOperation = randomUUID();
+const cycleStudent = randomUUID();
+const cyclePayment = randomUUID();
 const periodOperations = [randomUUID(), randomUUID()];
 const dueDayOperations = [randomUUID(), randomUUID()];
 const clients = [new Client({ connectionString }), new Client({ connectionString })];
@@ -113,11 +115,67 @@ try {
   );
   assert.equal(dueAudit[0].total, 1, "only the winning due-day change is audited as applied");
   assert.equal(dueAttempts[0].total, 1, "the stale competing change is retained as a rejected attempt");
+  // B1: private preparation is tested as the trusted caller, not as a public RPC.
+  await admin.query(
+    "insert into public.cueva_students(id,first_name,last_name,email,joined_on,active) values($1,'Cycle','Race',$2,current_date,true)",
+    [cycleStudent, `cycle-${cycleStudent}@example.test`],
+  );
+  for (const client of clients) await client.query("reset role");
+  const prepare = "select cueva_private.membership_prepare_cycle($1::uuid,null) as id";
+  await clients[0].query("begin");
+  const first = await clients[0].query(prepare, [cycleStudent]);
+  const contender = clients[1].query(prepare, [cycleStudent]);
+  // Observe actual blocking, not merely simultaneous Promise scheduling.
+  const pid = clients[1].processID;
+  let blocked = false;
+  try {
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const { rows: [state] } = await admin.query(
+        "select $2::integer = any(pg_blocking_pids($1::integer)) as blocked",
+        [pid, clients[0].processID],
+      );
+      if (state.blocked) { blocked = true; break; }
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+  } finally {
+    await clients[0].query("commit");
+  }
+  const second = await contender;
+  assert.ok(blocked, "second cycle preparation waited on the first transaction");
+  const cycleId = first.rows[0].id;
+  assert.equal(second.rows[0].id, cycleId, "concurrent first-cycle retries return the same quota");
+  const { rows: [cycleCounts] } = await admin.query(
+    "select (select count(*)::integer from public.cueva_periods where student_id=$1) as periods, (select count(*)::integer from cueva_private.membership_cycles where student_id=$1) as cycles",
+    [cycleStudent],
+  );
+  assert.deepEqual(cycleCounts, { periods: 1, cycles: 1 });
+  for (const client of clients) await client.query("set role authenticated");
+  const { rows: [clock] } = await admin.query("select to_char(now() at time zone 'America/Argentina/Buenos_Aires','YYYY-MM-DD') as today");
+  const payment = JSON.stringify({kind:"payment",student_id:cycleStudent,period_id:cycleId,cents:"10000",paid_on:clock.today,method:"efectivo"});
+  const settled = await Promise.all(clients.map(client => client.query(
+    "select public.cueva_billing_write($1::uuid,$2::jsonb) as id", [cyclePayment,payment],
+  )));
+  assert.ok(settled.every(result => result.rows[0].id === cyclePayment), "concurrent payment replay is idempotent");
+  const { rows: [ledger] } = await admin.query(
+    "select (select count(*)::integer from public.cueva_payments where period_id=$1) as payments, (select count(*)::integer from cueva_private.membership_cycle_events where period_id=$1 and kind='settled') as settlements, cueva_private.receipt_balance($1)::text as balance",
+    [cycleId],
+  );
+  assert.deepEqual(ledger, {payments:1,settlements:1,balance:"0"});
+  process.stdout.write("PASS: concurrent cycle preparation blocks and replays; concurrent settlement is unique.\\n");
   process.stdout.write("PASS: concurrent period creation is unique and concurrent due-day changes reject stale previews.\n");
 } finally {
   await Promise.all(clients.map(client => client.end().catch(() => undefined)));
   if (adminConnected) {
     try {
+      await admin.query("delete from cueva_private.membership_cycle_events where period_id in (select period_id from cueva_private.membership_cycles where student_id=$1)", [cycleStudent]);
+      await admin.query("delete from cueva_private.membership_cycles where student_id=$1", [cycleStudent]);
+      await admin.query(
+        "delete from public.cueva_payments where id=$1 and period_id in (select id from public.cueva_periods where student_id=$2)",
+        [cyclePayment, cycleStudent],
+      );
+      await admin.query("delete from public.cueva_periods where student_id=$1", [cycleStudent]);
+      await admin.query("delete from public.cueva_students where id=$1", [cycleStudent]);
+      await admin.query("delete from cueva_private.billing_operations where id=$1", [cyclePayment]);
       await admin.query("delete from public.cueva_due_date_audit where student_id=$1", [studentId]);
       await admin.query("delete from public.cueva_due_date_attempts where student_id=$1", [studentId]);
       await admin.query("delete from public.cueva_periods where student_id=$1", [studentId]);

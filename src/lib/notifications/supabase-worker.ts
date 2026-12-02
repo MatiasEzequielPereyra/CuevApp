@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { membershipReminderDay } from "./core.ts";
 import {
   NOTIFICATION_CHANNELS,
   type NotificationChannel,
@@ -39,6 +40,30 @@ export function createSupabaseNotificationWorker(
         .maybeSingle();
       throwIfError(error, "No se pudo cargar el evento de notificación");
       if (!notification) throw new Error("Evento de notificación inexistente");
+      const reminderDays = Number(notification.reminder_days);
+      if (membershipReminderDay(reminderDays)) {
+        const { data: row, error: contextError } = await db.rpc("cueva_membership_reminder_context", {
+          p_notification: notificationId,
+        }).maybeSingle<Pick<NotificationSnapshotRow,
+          "student_id" | "student_name" | "destination_email" | "student_user_id" | "period_month" | "balance_cents"
+        > & { expires_on: string }>();
+        throwIfError(contextError, "No se pudo consultar el destinatario de renovación");
+        if (!row) throw new Error("Cuota de renovación inexistente");
+        return {
+          notificationId,
+          studentId: row.student_id,
+          studentName: row.student_name,
+          destinationEmail: row.destination_email,
+          studentUserId: row.student_user_id,
+          periodMonth: row.period_month,
+          dueOn: row.expires_on,
+          balanceCents: String(row.balance_cents),
+          reminderDays,
+          deliveryId: delivery.delivery_id,
+          deliveryLeaseToken: delivery.lease_token,
+        };
+      }
+      if (reminderDays !== 5 && reminderDays !== 1) throw new Error("Tipo de recordatorio inválido");
       const period = snapshotByPeriod.get(notification.period_id as string);
       if (!period) throw new Error("Período fuera del snapshot del worker");
       return {
@@ -50,22 +75,25 @@ export function createSupabaseNotificationWorker(
         periodMonth: period.period_month,
         dueOn: String(notification.due_on),
         balanceCents: String(period.balance_cents),
-        reminderDays: Number(notification.reminder_days) as 5 | 1,
+        reminderDays,
         deliveryId: delivery.delivery_id,
         deliveryLeaseToken: delivery.lease_token,
       };
     },
     ...providers,
-    markEmailStarted: async (delivery): Promise<NotificationStartResult> => {
-      const { data, error } = await db.rpc("cueva_mark_notification_delivery_started_with_balance", {
+    markEmailStarted: async (delivery, context): Promise<NotificationStartResult> => {
+      const renewal = membershipReminderDay(context.reminderDays);
+      const { data, error } = await db.rpc(renewal
+        ? "cueva_mark_membership_email_started" : "cueva_mark_notification_delivery_started_with_balance", {
         p_delivery_id: delivery.delivery_id,
         p_lease_token: delivery.lease_token,
       });
       throwIfError(error, "No se pudo registrar el inicio del envío de correo");
       const row = Array.isArray(data) ? data[0] : null;
       return row?.started === true && typeof row.balance_cents === "string"
-        && /^[1-9][0-9]*$/.test(row.balance_cents)
-        ? { started: true, balanceCents: row.balance_cents }
+        && /^(0|[1-9][0-9]*)$/.test(row.balance_cents)
+        ? { started: true, balanceCents: row.balance_cents,
+          ...(renewal ? { destinationEmail: row.destination_email ?? null } : {}) }
         : { started: false, balanceCents: null };
     },
     finalize: async (delivery: ClaimedNotificationDelivery, result: ProviderResult) => {
@@ -108,6 +136,11 @@ export function createSupabaseNotificationWorker(
       return { sendTime: data.send_time };
     },
     loadSnapshot: async () => {
+      // Old schemas still serve the calendar worker before this migration.
+      const plan = await db.rpc("cueva_prepare_membership_reminders");
+      if (plan.error?.code !== "PGRST202") {
+        throwIfError(plan.error, "No se pudieron preparar recordatorios de renovación");
+      }
       const { data, error } = await db.rpc("cueva_notifications_worker_snapshot");
       throwIfError(error, "No se pudo obtener el snapshot de períodos");
       if (!Array.isArray(data)) throw new Error("Snapshot de períodos inválido");

@@ -111,7 +111,7 @@ function readSectionHeading(line: string): { label: string; content: string } | 
 }
 
 function parseProgression(line: string): RoutineProgressionLine | null {
-  const match = line.trim().match(/^semana\s+(\d+)\s*(?:[l|:=-]\s*)?(.*)$/i);
+  const match = line.trim().match(/^semana\s+(\d+)\b\s*(?:(?:l(?=\s)|[|:=-])\s*)?(.*)$/i);
   if (!match) return null;
   return { week: Number(match[1]), prescription: match[2]!.trim(), raw: line.trim() };
 }
@@ -161,29 +161,38 @@ export function parseRoutinePrescription(raw: string): RoutinePrescription {
   let toFailure = false;
   let laterality: RoutinePrescription["laterality"] = null;
 
-  const durationMatch = [...remaining.matchAll(/\b(\d+(?:[.,]\d+)?)\s*(seg(?:undos?)?|s|min(?:utos?)?)\b/gi)]
-    .find(match => match.index !== undefined && !/(?:cada|descanso|pausa|rest)(?:\s+de)?\s*$/i.test(remaining.slice(0, match.index)));
-  const setRepMatch = remaining.match(/\b(\d+)\s*[x×]\s*(\d+)\b/i);
-  if (durationMatch && setRepMatch && durationMatch.index !== undefined && setRepMatch.index !== undefined) {
-    const setRepEnd = setRepMatch.index + setRepMatch[0].length;
-    if (durationMatch.index >= setRepMatch.index && durationMatch.index < setRepEnd) {
-      sets = Number(setRepMatch[1]);
-      duration = parseTimeValue(durationMatch[1]!, durationMatch[2]!);
-      remaining = remaining.replace(durationMatch[0], " ").replace(setRepMatch[0], " ");
-    } else {
-      sets = Number(setRepMatch[1]);
-      reps = Number(setRepMatch[2]);
-      remaining = remaining.replace(setRepMatch[0], " ");
-      duration = parseTimeValue(durationMatch[1]!, durationMatch[2]!);
-      remaining = remaining.replace(durationMatch[0], " ");
-    }
+  // Extract labelled times first so a rest or interval is not mistaken for
+  // an exercise duration. Keep compact timed rounds as one complete token.
+  const intervalMatch = remaining.match(/\bcada\s+(\d+(?:[.,]\d+)?)\s*(seg(?:undos?)?|s|min(?:utos?)?)\b(?!\s*[-–—/]\s*\d)/i);
+  if (intervalMatch) {
+    interval = parseTimeValue(intervalMatch[1]!, intervalMatch[2]!);
+    remaining = remaining.replace(intervalMatch[0], " ");
+  }
+  const restMatch = remaining.match(/\b(?:descanso|pausa|rest)\s*(?:de\s*)?(\d+(?:[.,]\d+)?)\s*(seg(?:undos?)?|s|min(?:utos?)?)\b(?!\s*[-–—/]\s*\d)/i);
+  if (restMatch) {
+    rest = parseTimeValue(restMatch[1]!, restMatch[2]!);
+    remaining = remaining.replace(restMatch[0], " ");
+  }
+
+  const timedRounds = remaining.match(/(?<![\p{L}\p{N}.,+−–—-])(\d+)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*(seg(?:undos?)?|s|min(?:utos?)?)\b(?!\s*[-–—/]\s*\d)/iu);
+  const setRepMatch = remaining.match(/(?<![\p{L}\p{N}.,+−–—-])(\d+)\s*[x×]\s*(\d+)(?![\p{L}\p{N}.,])(?!\s*(?:[-–—/]\s*\d|(?:seg(?:undos?)?|s|min(?:utos?)?)\b))/iu);
+  if (timedRounds) {
+    sets = Number(timedRounds[1]);
+    duration = parseTimeValue(timedRounds[2]!, timedRounds[3]!);
+    remaining = remaining.replace(timedRounds[0], " ");
   } else if (setRepMatch) {
     sets = Number(setRepMatch[1]);
     reps = Number(setRepMatch[2]);
     remaining = remaining.replace(setRepMatch[0], " ");
-  } else if (durationMatch) {
-    duration = parseTimeValue(durationMatch[1]!, durationMatch[2]!);
-    remaining = remaining.replace(durationMatch[0], " ");
+  }
+
+  if (!duration) {
+    const durationMatch = [...remaining.matchAll(/(?<![\p{L}\p{N}.,+−–—-])(\d+(?:[.,]\d+)?)\s*(seg(?:undos?)?|s|min(?:utos?)?)\b(?!\s*[-–—/]\s*\d)/giu)]
+      .find(match => !/(?:[x×]|[-–—/]|cada|descanso|pausa|rest)(?:\s+de)?\s*$/iu.test(remaining.slice(0, match.index)));
+    if (durationMatch) {
+      duration = parseTimeValue(durationMatch[1]!, durationMatch[2]!);
+      remaining = remaining.replace(durationMatch[0], " ");
+    }
   }
 
   const weightMatch = remaining.match(/\b(?:con\s*)?(\d+(?:[.,]\d+)?)\s*(kg|kilos?)\b/i);
@@ -192,19 +201,7 @@ export function parseRoutinePrescription(raw: string): RoutinePrescription {
     remaining = remaining.replace(weightMatch[0], " ");
   }
 
-  const intervalMatch = remaining.match(/\bcada\s+(\d+(?:[.,]\d+)?)\s*(seg(?:undos?)?|s|min(?:utos?)?)\b/i);
-  if (intervalMatch) {
-    interval = parseTimeValue(intervalMatch[1]!, intervalMatch[2]!);
-    remaining = remaining.replace(intervalMatch[0], " ");
-  }
-
-  const restMatch = remaining.match(/\b(?:descanso|pausa|rest)\s*(?:de\s*)?(\d+(?:[.,]\d+)?)\s*(seg(?:undos?)?|s|min(?:utos?)?)\b/i);
-  if (restMatch) {
-    rest = parseTimeValue(restMatch[1]!, restMatch[2]!);
-    remaining = remaining.replace(restMatch[0], " ");
-  }
-
-  if (/\b(?:al\s+)?fallo\b/i.test(remaining)) {
+  if (/\b(?:al\s+)?fallo\b/i.test(remaining) && !/\b(?:no|sin|evitar)\b[^,;|]*\bfallo\b/i.test(remaining)) {
     toFailure = true;
     remaining = remaining.replace(/\b(?:al\s+)?fallo\b/ig, " ");
   }
@@ -227,8 +224,8 @@ export function parseRoutinePrescription(raw: string): RoutinePrescription {
 }
 
 /**
- * Parses only the outer routine structure. It does not yet infer sets/reps,
- * weights, rest, failure or exercise identity; those are later parser stages.
+ * Parses only the outer routine structure. Prescription extraction and catalog
+ * matching are independent primitives; adapters are intentionally out of scope.
  * The original lines and source are preserved so callers can always review.
  */
 export function parseRoutineStructure(source: string): ParsedRoutine {
@@ -247,8 +244,9 @@ export function parseRoutineStructure(source: string): ParsedRoutine {
 
   const addEntry = (raw: string, target: RoutineExerciseLine[]): void => {
     const progression = parseProgression(raw);
-    if (progression && lastEntry.current) {
-      lastEntry.current.progressions.push(progression);
+    if (progression) {
+      if (lastEntry.current) lastEntry.current.progressions.push(progression);
+      else ensureDay().notes.push(raw);
       return;
     }
     const entry = parseExerciseLine(raw);
@@ -281,6 +279,7 @@ export function parseRoutineStructure(source: string): ParsedRoutine {
     if (isWarmupLine(line)) {
       currentSection = null;
       warmupActive = true;
+      lastEntry.current = null;
       const warmupContent = readWarmupContent(line);
       if (warmupContent) {
         // "l" is a warm-up list separator only in this explicit context.

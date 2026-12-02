@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { RenewalMetrics } from "@/lib/payments/membership";
 import { AdminProfileMenu } from "./admin-profile-menu";
 import "./admin-home.css";
 
@@ -30,6 +31,7 @@ const navigationAreas: { id: AdminSection; href: string; name: string; descripti
 ];
 
 export type AdminHomeSummary = {
+  renewal?: RenewalMetrics | null;
   activeStudents: number | null;
   pendingPeriods: number | null;
   pendingReceipts: number | null;
@@ -91,7 +93,11 @@ export function AdminShell({ displayName, email, role, logo, accountActions, act
 export function AdminDashboard(props: AdminProps & { summary?: AdminHomeSummary }) {
   const metrics: { label: string; value: number | null; href: string; hint: string; icon: IconName }[] = [
     { label: "Alumnos activos", value: props.summary?.activeStudents ?? null, href: "/alumnos", hint: "Ver alumnos", icon: "users" },
-    { label: "Períodos con saldo", value: props.summary?.pendingPeriods ?? null, href: "/pagos", hint: "Ver pagos", icon: "wallet" },
+    ...(props.summary?.renewal ? [
+      { label: "Alumnos al día", value: props.summary.renewal.current, href: "/alumnos", hint: "Ver alumnos", icon: "users" as const },
+      { label: "Próximos a vencer", value: props.summary.renewal.expiring, href: "/pagos?vista=vencimientos", hint: "Ver vencimientos", icon: "wallet" as const },
+      { label: "Membresías vencidas", value: props.summary.renewal.overdue, href: "/pagos?vista=vencimientos", hint: "Ver vencimientos", icon: "wallet" as const },
+    ] : [{ label: "Períodos con saldo", value: props.summary?.pendingPeriods ?? null, href: "/pagos", hint: "Ver pagos", icon: "wallet" as const }]),
     { label: "Comprobantes pendientes", value: props.summary?.pendingReceipts ?? null, href: "/pagos/comprobantes", hint: "Revisar", icon: "file" },
     { label: "Activos sin rutina", value: props.summary?.withoutRoutine ?? null, href: "/alumnos?filtro=activos-sin-rutina", hint: "Ver alumnos sin rutina", icon: "dumbbell" },
   ];

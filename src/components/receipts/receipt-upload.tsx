@@ -4,8 +4,9 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { maxReceiptBytes, receiptType } from "@/lib/receipts/contracts";
 
-export function ReceiptUpload({ period }: { period: string }) {
+export function ReceiptUpload({ period, expectedPrevious = null }: { period: string | null; expectedPrevious?: string | null }) {
   const router = useRouter();
+  const openedPeriod = useRef(period);
   const operation = useRef<string | null>(null);
   const busy = useRef(false);
   const [pending, setPending] = useState(false);
@@ -31,7 +32,18 @@ export function ReceiptUpload({ period }: { period: string }) {
     try {
       const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()));
       const hash = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
-      const payload = { id: operation.current, period, extension: file.name.split(".").at(-1), type, size: file.size, hash };
+      if (!openedPeriod.current) {
+        const response = await fetch("/api/membresia", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ previous: expectedPrevious }),
+        });
+        const prepared = await response.json();
+        if (!response.ok || typeof prepared.period !== "string") {
+          throw new Error(prepared.message || "No pudimos preparar la cuota.");
+        }
+        openedPeriod.current = prepared.period;
+      }
+      const payload = { id: operation.current, period: openedPeriod.current, extension: file.name.split(".").at(-1), type, size: file.size, hash };
       const request = async (action: "prepare" | "submit", uploadId?: string, id = payload.id) => {
         const response = await fetch("/api/comprobantes", {
           method: "POST", headers: { "Content-Type": "application/json" },

@@ -169,3 +169,47 @@ test("preserves unrecognized prescription wording for coach review", () => {
   assert.equal(parsed.reps, 6);
   assert.equal(parsed.instructions, "ChinUps BANDA controlando la bajada");
 });
+
+
+test("parses spaced and compact timed rounds without leaving a dangling multiplier", () => {
+  for (const [input, value, unit] of [
+    ["Plancha 3 x 45 seg", 45, "seconds"],
+    ["Plancha 3×1,5min", 1.5, "minutes"],
+  ]) {
+    const parsed = parseRoutinePrescription(input);
+    assert.equal(parsed.sets, 3);
+    assert.equal(parsed.reps, null);
+    assert.deepEqual(parsed.duration, { value, unit });
+    assert.equal(parsed.instructions, "Plancha");
+  }
+});
+
+test("distinguishes timed rounds, interval cadence and rest", () => {
+  const parsed = parseRoutinePrescription("Plancha 3x45seg cada 2min pausa de 30seg");
+  assert.equal(parsed.sets, 3);
+  assert.equal(parsed.reps, null);
+  assert.deepEqual(parsed.duration, { value: 45, unit: "seconds" });
+  assert.deepEqual(parsed.interval, { value: 2, unit: "minutes" });
+  assert.deepEqual(parsed.rest, { value: 30, unit: "seconds" });
+  assert.equal(parsed.instructions, "Plancha");
+});
+
+test("preserves unsupported repetition ranges and negative failure instructions", () => {
+  const parsed = parseRoutinePrescription("Press 3x8-10 sin fallo");
+  assert.equal(parsed.sets, null);
+  assert.equal(parsed.reps, null);
+  assert.equal(parsed.toFailure, false);
+  assert.equal(parsed.instructions, "Press 3x8-10 sin fallo");
+});
+
+test("does not attach an orphan progression to the previous section when warmup restarts", () => {
+  const parsed = parseRoutineStructure("Día 1\nA. Press\nEec\nSEMANA 1 l 3x5\nPlancha");
+  assert.equal(parsed.days[0].sections[0].entries[0].progressions.length, 0);
+  assert.deepEqual(parsed.days[0].notes, ["SEMANA 1 l 3x5"]);
+  assert.equal(parsed.days[0].warmup[0].raw, "Plancha");
+});
+
+test("keeps progression wording beginning with l when it is not a delimiter", () => {
+  const parsed = parseRoutineStructure("Día 1\nA. Press\nSEMANA 1 lento");
+  assert.equal(parsed.days[0].sections[0].entries[0].progressions[0].prescription, "lento");
+});

@@ -6,6 +6,7 @@ import { ThemePicker } from "@/components/theme/theme-picker";
 import styles from "./admin-alerts.module.css";
 import { NotificationScheduleSettings } from "@/components/notifications/notification-schedule-settings";
 import { StudentBroadcastForm } from "./student-broadcast-form";
+import type { MembershipReminderDays, ReminderDays } from "@/lib/notifications/core";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ type AdminAlert = {
   alert_type: "retries_exhausted" | "provider_outcome_unknown";
   student_name: string;
   period_month: string;
-  reminder_days: 1 | 5;
+  reminder_days: ReminderDays | MembershipReminderDays;
   channel: "email" | "internal" | "push";
   attempt_count: 1 | 2 | 3 | 4 | 5;
   failed_at: string;
@@ -24,6 +25,14 @@ const channelLabels: Record<AdminAlert["channel"], string> = {
   email: "Correo electrónico",
   internal: "Bandeja del alumno",
   push: "Notificación push",
+};
+
+const reminderLabels: Record<AdminAlert["reminder_days"], string> = {
+  5: "5 días antes",
+  3: "3 días antes",
+  1: "1 día antes",
+  0: "Día del vencimiento",
+  [-1]: "Día siguiente al vencimiento",
 };
 
 function periodLabel(value: string): string {
@@ -112,7 +121,7 @@ export default async function AdminAlertsPage() {
               </div>
               <div className={styles.details}>
                 <span><strong>Período</strong>{periodLabel(alert.period_month)}</span>
-                <span><strong>Recordatorio</strong>{alert.reminder_days} {alert.reminder_days === 1 ? "día" : "días"} antes</span>
+                <span><strong>Recordatorio</strong>{reminderLabels[alert.reminder_days]}</span>
                 <span><strong>Canal</strong>{channelLabels[alert.channel]}</span>
                 <span><strong>Intentos</strong>{alert.attempt_count} de 5</span>
               </div>
