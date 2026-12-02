@@ -75,6 +75,14 @@ try {
   assert.equal((await api(admin.context, "/api/transferencia", { ...destination, alias: "invalido!" })).status(), 400);
   assert.equal((await api(admin.context, "/api/transferencia", destination)).status(), 200);
   assert.equal((await api(admin.context, "/api/transferencia", destination)).status(), 409);
+  const concurrent = await Promise.all([
+    api(admin.context, "/api/transferencia", { ...destination, version: 1 }),
+    api(admin.context, "/api/transferencia", { ...destination, version: 1 }),
+  ]);
+  assert.deepEqual(concurrent.map(response => response.status()).sort(), [200, 409]);
+  const { rows: [configuration] } = await db.query(`select count(*)::integer as versions,
+    bool_and(actor=$1) as audited from cueva_private.transfer_destination_versions`, [admin.id]);
+  assert.deepEqual(configuration, { versions: 2, audited: true });
   assert.equal((await admin.context.request.get(origin + "/api/transferencia")).status(), 409);
 
   phase = "transfer continuation";
@@ -84,6 +92,7 @@ try {
   await pay.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Pagar mi cuota" });
   await expect(dialog.getByRole("button", { name: "Abrir Mercado Pago" })).toBeVisible();
+  await expect(dialog.getByRole("textbox", { name: "Alias", exact: true })).toHaveValue(destination.alias);
   if (MIGRATION_EVIDENCE) await page.screenshot({ path: join(MIGRATION_EVIDENCE, "fin002-modal-transferencia.png") });
   await dialog.getByRole("button", { name: "Transferir desde otro banco" }).click();
   await expect(dialog.getByText("Volvé a CUEVA después de transferir.", { exact: false })).toBeVisible();

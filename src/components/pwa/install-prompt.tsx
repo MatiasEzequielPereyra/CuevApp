@@ -33,6 +33,9 @@ export function PwaInstallPrompt() {
 
   useEffect(() => {
     let active = true;
+    if (phonePlatform() === "android" && "serviceWorker" in navigator) {
+      void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+    }
     const update = () => {
       if (!active) return;
       const suppressed = installedMode() || getStored(INSTALLED) === "true"

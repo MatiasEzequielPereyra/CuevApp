@@ -34,7 +34,6 @@ export function TransferPayment({ owner, onReceipt, onSharedFile }: {
 
   useEffect(() => {
     let live = true;
-    if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
     async function restore() {
       const hash = location.hash;
       const share = /^#comprobante=([0-9a-f-]{36})$/.exec(hash)?.[1];
