@@ -213,3 +213,24 @@ test("keeps progression wording beginning with l when it is not a delimiter", ()
   const parsed = parseRoutineStructure("Día 1\nA. Press\nSEMANA 1 lento");
   assert.equal(parsed.days[0].sections[0].entries[0].progressions[0].prescription, "lento");
 });
+
+
+test("canonical names take precedence over a conflicting alias", () => {
+  const candidates = [
+    { id: "canonical", name: "Press militar" },
+    { id: "alias", name: "Press sentado", aliases: ["Press militar"] },
+  ];
+  assert.deepEqual(resolveExerciseReference("PRESS MILITAR", candidates), {
+    status: "matched", exerciseId: "canonical", matchedBy: "name", candidateIds: ["canonical"],
+  });
+});
+
+test("duplicate normalized canonical names require coach review", () => {
+  const candidates = [
+    { id: "a", name: "Press militar" },
+    { id: "b", name: "Press-militar" },
+  ];
+  assert.deepEqual(resolveExerciseReference("press militar", candidates), {
+    status: "ambiguous", exerciseId: null, matchedBy: null, candidateIds: ["a", "b"],
+  });
+});
