@@ -179,7 +179,8 @@ vencimiento sigue vigente, el alumno está activo y habilitado y no existe
 un comprobante pendiente en la siguiente cuota. Un comprobante pendiente
 libera las reservas de canales que todavía no habían salido. Si se rechaza
 dentro del mismo día, el worker puede reclamar la misma entrega con otra
-reserva. Los avisos por correo resuelven el destinatario confirmado en el
+reserva. Mientras sigue pendiente, esas entregas quedan fuera del reclamo
+y no ocupan lugares del lote. Los avisos por correo resuelven el destinatario confirmado en el
 inicio del proveedor. La cancelación conserva los intentos anteriores.
 Un envío que alcanzó el límite de inicio se
 concilia con el resultado observado por el proveedor. Una aceptación de

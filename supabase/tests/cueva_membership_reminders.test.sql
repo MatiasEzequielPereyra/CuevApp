@@ -1,5 +1,5 @@
 begin;
-select plan(23);
+select plan(24);
 
 create temp table membership_notice_fixture as
 select offsets.days,gen_random_uuid() as student,gen_random_uuid() as member,
@@ -104,7 +104,13 @@ select is((select n.cancellation_reason from public.cueva_notifications n
 select is((select d.attempt_count::integer from public.cueva_notification_deliveries d
   join membership_notice_claim c on c.delivery_id=d.id where c.reminder_days=0 and c.channel='email'),
   0,'a lease blocked by a pending receipt has not attempted a provider');
-select is(public.cueva_prepare_membership_reminders(),0,'pending receipt and confirmed renewal cannot be requeued');
+select is(public.cueva_prepare_membership_reminders(),0,'pending receipt and confirmed renewal create no new events');
+update public.cueva_notification_deliveries d
+set status='pending',attempt_count=0,next_attempt_at=clock_timestamp(),lease_token=null,lease_expires_at=null
+from membership_notice_claim c where d.id=c.delivery_id and c.reminder_days=-1 and c.channel='internal';
+select is((select renewed.delivery_id from public.cueva_claim_notification_deliveries(1,300) renewed),
+  (select c.delivery_id from membership_notice_claim c where c.reminder_days=-1 and c.channel='internal'),
+  'a held older delivery cannot take the only slot from an eligible student');
 reset role;
 update public.cueva_payment_receipts r set state='rejected',resolved_at=now(),resolved_by=f.member,
   review_operation=gen_random_uuid(),review_input='{}',rejection_reason='Prueba sintética'
