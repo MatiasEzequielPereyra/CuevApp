@@ -8,6 +8,7 @@ export type RenewalHistory = {
   due_on: string;
   expires_on: string | null;
   last_paid_on: string | null;
+  receipts?: Receipt[];
   state: "open" | "settled" | "reopened" | "review_required";
 };
 
@@ -30,6 +31,18 @@ export type RenewalSnapshot = {
 
 export type RenewalMetrics = { current: number; expiring: number; overdue: number };
 
+export type TransitionPreview = {
+  state: "adoptable";
+  enabled: boolean;
+  period_id: string;
+  fingerprint: string;
+  paid_on: string;
+  expires_on: string;
+} | {
+  state: "no_period" | "inactive" | "enrolled" | "pending_receipt" | "reversed"
+    | "multiple_periods" | "adjusted_due" | "unpaid" | "unsettled_balance" | "ambiguous_date";
+};
+
 export function renewalInterfaceEnabled() {
   return process.env.CUEVA_MEMBERSHIP_RENEWAL_ENABLED === "1";
 }
@@ -39,4 +52,9 @@ export async function readRenewal(client: Awaited<ReturnType<typeof userClient>>
   const { data, error } = await client.rpc("cueva_membership_cycle_snapshot", { p_student: student });
   if (error) return { snapshot: null, unavailable: error.code !== "PGRST202" };
   return { snapshot: data as RenewalSnapshot | null, unavailable: false };
+}
+
+export async function readTransition(client: Awaited<ReturnType<typeof userClient>>, student: string) {
+  const { data, error } = await client.rpc("cueva_membership_legacy_preview", { p_student: student });
+  return error ? null : data as TransitionPreview | null;
 }

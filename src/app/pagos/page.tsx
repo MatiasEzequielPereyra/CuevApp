@@ -5,7 +5,7 @@ import { BillingForm } from "@/components/payments/billing-form";
 import { DueDateManager } from "@/components/payments/due-date-manager";
 import { ThemePicker } from "@/components/theme/theme-picker";
 import { pesos, type Period, type Snapshot } from "@/lib/payments/money";
-import { readRenewal } from "@/lib/payments/membership";
+import { readRenewal, readTransition, type TransitionPreview } from "@/lib/payments/membership";
 import { buenosAiresDate } from "@/lib/students/date";
 import { studentSearchFilter } from "@/lib/students/search";
 import { studentAdmin } from "@/lib/students/server";
@@ -22,6 +22,19 @@ const movementTimeFormatter = new Intl.DateTimeFormat("es-AR", {
   timeStyle: "medium",
   timeZone: "America/Argentina/Buenos_Aires",
 });
+
+const transitionReasons: Record<Exclude<TransitionPreview["state"], "adoptable">, string> = {
+  no_period: "Esta ficha todavía no tiene períodos anteriores.",
+  inactive: "La ficha está inactiva.",
+  enrolled: "Hay ciclos que requieren revisión del historial.",
+  pending_receipt: "Hay un comprobante pendiente de revisión.",
+  reversed: "El historial contiene un pago anulado.",
+  multiple_periods: "El historial contiene más de un período anterior.",
+  adjusted_due: "El vencimiento anterior se modificó o no coincide con el calendario registrado.",
+  unpaid: "La cuota histórica no tiene pagos confirmados.",
+  unsettled_balance: "Los pagos confirmados no cubren exactamente el importe histórico.",
+  ambiguous_date: "La fecha efectiva requiere revisión.",
+};
 
 function PeriodCard({ period, studentId, actorId, today, month, renewal }: {
   period: Period;
@@ -120,6 +133,7 @@ export default async function Payments({ searchParams }: {
     student ? readRenewal(client, student) : Promise.resolve({ snapshot: null, unavailable: false }),
   ]);
   const cycle = renewal.snapshot;
+  const transition = student && cycle?.state === "review_required" ? await readTransition(client, student) : null;
   const data = snapshot.data as Snapshot | null;
   const today = buenosAiresDate();
   const month = today.slice(0, 7);
@@ -206,7 +220,18 @@ export default async function Payments({ searchParams }: {
                 {renewal.unavailable && <section className="billing-panel"><p role="status">No pudimos consultar la renovación.</p></section>}
                 {cycle && <section className="billing-panel" aria-labelledby="vigencia">
                   <h2 id="vigencia">Vigencia y renovación</h2>
-                  {cycle.state === "review_required" ? <p>El historial requiere conciliación antes de abrir otra cuota.</p> : <>
+                  {cycle.state === "review_required" ? <>
+                    <p>El historial requiere conciliación antes de abrir otra cuota.</p>
+                    {transition?.state === "adoptable" ? <details>
+                      <summary>Incorporar cuota histórica pagada</summary>
+                      <p>Con el pago efectivo del <time dateTime={transition.paid_on}>{transition.paid_on}</time> se registra vigencia hasta el <time dateTime={transition.expires_on}>{transition.expires_on}</time>.</p>
+                      <p>El historial se incorpora usando la cuota y los pagos existentes.</p>
+                      {transition.enabled
+                        ? <BillingForm kind="renewal_adopt" studentId={student} periodId={transition.period_id}
+                          fingerprint={transition.fingerprint} month={month} today={today} actorId={user.id}/>
+                        : <p>La incorporación está pausada.</p>}
+                    </details> : transition && <p>{transitionReasons[transition.state]}</p>}
+                  </> : <>
                     <p>Vencimiento confirmado {cycle.expires_on ? <time dateTime={cycle.expires_on}>{cycle.expires_on}</time> : "—"}</p>
                     {!dueDatesView && cycle.enabled && cycle.state === "offered" &&
                       <details><summary>Registrar pago en efectivo</summary>

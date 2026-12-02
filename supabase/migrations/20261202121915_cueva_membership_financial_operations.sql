@@ -164,6 +164,10 @@ begin
     'due_on',p.due_on,'balance',cueva_private.receipt_balance(p.id)::text,
     'last_paid_on',(select max(m.paid_on) from public.cueva_payments m where m.period_id=p.id
       and not exists(select 1 from public.cueva_reversals r where r.payment_id=m.id)),
+    'receipts',(select coalesce(jsonb_agg(jsonb_build_object('id',r.id,'state',r.state,
+      'submitted_at',r.submitted_at,'resolved_at',r.resolved_at,'rejection_reason',r.rejection_reason)
+      order by r.submitted_at desc,r.id),'[]'::jsonb)
+      from public.cueva_payment_receipts r where r.period_id=p.id),
     'expires_on',cueva_private.membership_effective_due(last.event_no,last.expires_on),
     'state',coalesce(last.kind,'open'))
     order by c.opened_at desc,c.period_id),'[]'::jsonb)

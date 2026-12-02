@@ -27,10 +27,12 @@ type Membership = {
 
 const statuses = { paid: "Al día", overdue: "Vencida", pending: "Pendiente" };
 const dateFormat = new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeZone: "UTC" });
+const receiptDateFormat = new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeZone: "America/Argentina/Buenos_Aires" });
 const monthFormat = new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric", timeZone: "UTC" });
 
 function PaymentDate({ value }: { value: string }) {
-  return <time dateTime={value}>{dateFormat.format(new Date(value))}</time>;
+  const formatter = value.length === 10 ? dateFormat : receiptDateFormat;
+  return <time dateTime={value}>{formatter.format(new Date(value))}</time>;
 }
 
 type ReceiptPeriod = { id: string; receipts: Receipt[] };
@@ -40,7 +42,8 @@ function RenewalDetails({ data }: { data: RenewalSnapshot }) {
   const history = data.history ?? [];
   const lastPayment = history.reduce<string | null>((last, cycle) =>
     cycle.last_paid_on && (!last || cycle.last_paid_on > last) ? cycle.last_paid_on : last, null);
-  const receipt = receipts.find(item => item.state === "pending") ?? receipts[0];
+  const receipt = receipts.find(item => item.state === "pending") ?? receipts[0]
+    ?? (!data.period_id ? history.find(cycle => cycle.id === data.covered_period_id)?.receipts?.[0] : undefined);
   const days = data.days_remaining;
   const state = !data.active ? "Inactiva" : days == null ? "Sin vigencia confirmada"
       : days < 0 ? "Vencida" : days <= 3 ? "Próxima a vencer" : "Al día";
@@ -82,6 +85,13 @@ function RenewalDetails({ data }: { data: RenewalSnapshot }) {
           <div><dt>Saldo</dt><dd>{pesos(cycle.balance)}</dd></div>
           {cycle.expires_on && <div><dt>Vigencia hasta</dt><dd><PaymentDate value={cycle.expires_on}/></dd></div>}
         </dl>
+        {!!cycle.receipts?.length && <ul>
+          {cycle.receipts.map(item => <li key={item.id}>
+            <a href={`/api/comprobantes?id=${item.id}`} target="_blank" rel="noopener noreferrer">
+              Comprobante del <PaymentDate value={item.submitted_at}/> · {receiptState[item.state]}
+            </a>
+          </li>)}
+        </ul>}
       </details>)}
     </section>
   </>;

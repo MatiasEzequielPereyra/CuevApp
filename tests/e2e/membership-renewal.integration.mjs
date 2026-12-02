@@ -104,6 +104,7 @@ try {
   phase = "admin pages";
   const desk = await admin.context.newPage();
   await desk.setViewportSize({ width: 1440, height: 900 });
+  await desk.emulateMedia({ colorScheme: "light" });
   await desk.goto(origin + "/cuenta");
   await expect(desk.getByText("Membresías vencidas", { exact: true })).toBeVisible();
   await desk.goto(origin + `/alumnos?id=${studentId}`);
@@ -114,7 +115,31 @@ try {
   await expect(desk.getByText("Corregir vencimiento", { exact: true })).toBeVisible();
   assert.equal(await desk.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   if (MIGRATION_EVIDENCE) await desk.screenshot({ path: join(MIGRATION_EVIDENCE, "fin-renovacion-admin.png"), fullPage: true });
-  console.log("PASS renewal: first private receipt, partial approval, one cash settlement, roles and responsive views.");
+
+  phase = "legacy adoption";
+  const legacyStudent = randomUUID();
+  const legacyQuota = randomUUID();
+  const legacyPayment = randomUUID();
+  await db.query(`insert into public.cueva_students(id,first_name,last_name,email,joined_on)
+    values($1,'Ficha','Histórica',$2,date '2020-01-15')`, [legacyStudent, `${legacyStudent}@example.test`]);
+  await db.query(`insert into public.cueva_periods(id,student_id,month,due_on,cents,price_id,actor)
+    select $1,$2,date_trunc('month',$3::date-45)::date,date_trunc('month',$3::date-45)::date+14,cents,price_id,$4
+    from public.cueva_periods where id=$5`, [legacyQuota, legacyStudent, clock.today, admin.id, quota.period_id]);
+  await db.query(`insert into public.cueva_payments(id,period_id,cents,paid_on,method,actor)
+    values($1,$2,$3,$4::date-45,'efectivo',$5)`, [legacyPayment, legacyQuota, String(price), clock.today, admin.id]);
+  await desk.goto(origin + `/pagos?alumno=${legacyStudent}`);
+  const adopt = desk.getByText("Incorporar cuota histórica pagada", { exact: true });
+  await adopt.focus();
+  await expect(adopt).toBeFocused();
+  await adopt.press("Enter");
+  await desk.getByRole("button", { name: "Confirmar incorporación" }).click();
+  await expect(adopt).toHaveCount(0);
+  const { rows: [adoption] } = await db.query(`select p.id,m.id as payment,p.cents::text,p.renewal_cycle
+    from cueva_private.membership_legacy_adoptions a
+    join public.cueva_periods p on p.id=a.period_id
+    join public.cueva_payments m on m.period_id=p.id where a.student_id=$1`, [legacyStudent]);
+  assert.deepEqual(adoption, { id: legacyQuota, payment: legacyPayment, cents: String(price), renewal_cycle: true });
+  console.log("PASS renewal: first private receipt, partial approval, one cash settlement, roles, responsive views and audited legacy adoption.");
 } catch {
   console.error(`FAIL membership renewal interface at ${phase}. Sensitive diagnostics omitted.`);
   process.exitCode = 1;

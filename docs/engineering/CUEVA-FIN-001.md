@@ -180,3 +180,68 @@ transporte no confirma la entrega al dispositivo o al buzón.
 
 Los avisos calendario siguen por su vía existente para las fichas con
 períodos anteriores. Rutinas y comunicados conservan su propio flujo.
+
+## FIN-001E — Transición operativa
+
+Al abrir Pagos para una ficha con períodos históricos se muestra el motivo
+de conciliación o la propuesta fechada de incorporación. El administrador
+puede incorporar una única cuota que esté pagada por completo, sin
+anulaciones, comprobantes pendientes ni cambios de calendario y con fechas
+efectivas consistentes. La vista previa calcula la cobertura desde la última
+fecha efectiva acreditada. Confirmar comprueba nuevamente esa evidencia
+bajo el lock del ledger y adjunta el ciclo al UUID de la cuota existente. La
+auditoría privada conserva actor, fecha, cuota, movimientos, importe, vencimiento
+anterior y vigencia nueva. Repetir la misma operación devuelve su identificador.
+
+| Evidencia de la ficha | Resultado |
+| --- | --- |
+| Activa sin período | Primera cuota disponible con el precio vigente cuando se necesite. |
+| Un período acreditado y reproducible | Vista previa e incorporación explícita. |
+| Sin pagos, saldo parcial o desajuste | Revisión administrativa. |
+| Comprobante pendiente | Revisar el comprobante por el flujo existente. |
+| Anulación o más de un período | Revisión administrativa del historial. |
+| Vencimiento modificado o fecha efectiva ambigua | Revisión administrativa con ficha, movimientos y auditoría. |
+| Inactiva | La apertura y los recordatorios quedan excluidos. |
+
+El despliegue inicial deja la interfaz y el control privado apagados. El
+worker tolera el esquema anterior y las migraciones instaladas con el
+control apagado. El orden de aplicación, con autorización operativa
+separada, es el siguiente.
+
+1. Verificar el SHA revisado que sirve la aplicación, el historial alojado y
+   el respaldo verificable. Medir huella y filas de períodos, pagos,
+   anulaciones, comprobantes y objetos privados antes del cambio. Comparar
+   por nombres y contenido cuando los identificadores del historial hospedado
+   difieran de Git. Confirmar la unicidad calendario, las referencias por
+   UUID y las dependencias de recibos, Auth y notificaciones.
+2. Aplicar exclusivamente `20261201160000_cueva_membership_cycles.sql`,
+   `20261202121915_cueva_membership_financial_operations.sql`,
+   `20261202123909_cueva_membership_expiry_reminders.sql` y
+   `20261202124402_cueva_membership_legacy_transition.sql` en ese orden.
+   Confirmar que la huella del ledger y Storage coincide, el índice calendario
+   sigue aplicando a las filas históricas y todos los ciclos permanecen vacíos.
+   La bandera privada debe seguir apagada. Verificar el escritor calendario,
+   acceso propio, denegación cruzada y existencia de las RPC nuevas.
+3. Con autorización de activación, publicar la versión compatible con
+   `CUEVA_MEMBERSHIP_RENEWAL_ENABLED=1` y comprobar que conserva la vista anterior
+   hasta habilitar `cueva_private.membership_rollout`. Verificar primero la
+   apertura y lectura aisladas y clasificar el padrón. Confirmar incorporaciones
+   de a una desde Pagos. Revisar estado e historial en Alumnos y Mi Membresía.
+   Dar tratamiento administrativo a las fichas pendientes de conciliación.
+4. La activación de envíos requiere identificar alcance y destinatarios de
+   la prueba antes de habilitar el control privado. El worker financiero
+   actual procesa elegibles del proyecto. Validar correo y Push en un
+   entorno aislado o de alcance controlado autorizado. Registrar por
+   separado preparación, aceptación, entrega observada y lectura.
+
+Antes de habilitar el control privado se puede volver al código calendario
+con las migraciones conservadas. Después de incorporar un ciclo, el rollback
+operativo consiste en fijar `paused=true` en la fila única mediante la
+operación autorizada, conservando los lectores de ciclos. La pausa impide
+abrir, incorporar, corregir vigencias y empezar nuevos envíos de renovación.
+Las obligaciones ya abiertas y sus comprobantes siguen disponibles para
+conciliación y los envíos iniciados conservan sus resultados. Conciliar
+intentos inciertos antes de reanudar. Las vigencias incorporadas, pagos y
+auditorías se mantienen. Un código anterior a FIN-001 omitiría cuotas de
+renovación en sus lectores, por lo que la recuperación de código en ese
+estado debe conservar el contrato de lectura nuevo.
