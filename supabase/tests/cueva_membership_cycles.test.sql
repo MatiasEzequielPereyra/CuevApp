@@ -1,5 +1,5 @@
 begin;
-select plan(56);
+select plan(81);
 select ok(not has_function_privilege('anon','cueva_private.membership_prepare_cycle(uuid,uuid)','EXECUTE'),'anon cannot call private preparation');
 select ok(not has_table_privilege('anon','cueva_private.membership_cycles','INSERT'),'anon cannot insert cycle');
 select ok(not has_table_privilege('anon','cueva_private.membership_cycle_events','UPDATE'),'anon cannot rewrite events');
@@ -112,5 +112,94 @@ select is((select kind from cueva_private.membership_cycle_events where period_i
 select throws_ok($q$select cueva_private.membership_prepare_cycle('f7100000-0000-4000-8000-000000000001'::uuid,(select period_id from cycle_test_ids where name='next'))$q$,'P0001',null,'unresolved review still blocks further obligations');
 select is((select count(*)::integer from public.cueva_periods where student_id='f7100000-0000-4000-8000-000000000001'),2,'only two cycle obligations exist');
 select is((select count(*)::integer from public.cueva_payments where period_id=(select period_id from cycle_test_ids where name='first')),4,'all original and replacement movements retained');
+
+-- B2 exercises the actual API privileges and the rollout boundary.
+select ok(not has_function_privilege('anon','public.cueva_membership_open(uuid,uuid)','EXECUTE'),'visitor cannot open a quota');
+select ok(not has_table_privilege('authenticated','cueva_private.membership_due_adjustments','INSERT'),'authenticated cannot insert corrections directly');
+select set_config('request.jwt.claim.sub','f7200000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims',jsonb_build_object('sub','f7200000-0000-4000-8000-000000000002','role','authenticated','session_id','f7300000-0000-4000-8000-000000000002')::text,true);
+set local role authenticated;
+select is(public.cueva_membership_cycle_snapshot(null),null::jsonb,'feature off keeps legacy read');
+select throws_ok($q$select public.cueva_membership_open(null,null)$q$,'P0001',null,'feature off prevents opening');
+reset role;
+update cueva_private.membership_rollout set enabled=true where singleton;
+set local role authenticated;
+select is(public.cueva_membership_open(null,null),(select period_id from cycle_test_ids where name='own'),'student opens or recovers own first quota');
+select is(public.cueva_membership_cycle_snapshot(null)->>'state','open','student read returns own payable quota');
+select throws_ok($q$select public.cueva_membership_cycle_snapshot('f7100000-0000-4000-8000-000000000001')$q$,'42501',null,'student cannot read another quota');
+select throws_ok($q$select public.cueva_membership_open('f7100000-0000-4000-8000-000000000001',null)$q$,'42501',null,'student cannot open another quota');
+select throws_ok($q$select public.cueva_membership_cash_payment(null,'f7100000-0000-4000-8000-000000000004',null,'10000',current_date)$q$,'42501',null,'student cannot register cash');
+reset role;
+select is(cueva_private.receipt_check('f7100000-0000-4000-8000-000000000004',
+ 'f7200000-0000-4000-8000-000000000002',(select period_id from cycle_test_ids where name='own'),
+ 'f7400000-0000-4000-8000-000000000021','image/png',16,repeat('a',64),false),
+ 'eligible','first quota is eligible for the existing receipt reservation');
+create temp table cycle_upload as select public.cueva_receipt_reserve(
+ 'f7200000-0000-4000-8000-000000000002','f7300000-0000-4000-8000-000000000002',
+ (select period_id from cycle_test_ids where name='own'),'f7400000-0000-4000-8000-000000000021',
+ 'image/png',16,repeat('a',64),null,false) as lease;
+select is((select lease->>'status' from cycle_upload),'reserved','first quota reserves private receipt upload');
+insert into storage.objects(bucket_id,name) select 'cueva-payment-receipts',lease->>'path' from cycle_upload;
+select is(public.cueva_receipt_submit(
+ 'f7200000-0000-4000-8000-000000000002','f7300000-0000-4000-8000-000000000002',
+ (select period_id from cycle_test_ids where name='own'),'f7400000-0000-4000-8000-000000000021',
+ 'image/png',16,repeat('a',64),(select (lease->>'id')::uuid from cycle_upload)),
+ 'f7400000-0000-4000-8000-000000000021'::uuid,'first proof is submitted without a manually created period');
+select is((public.cueva_membership_cycle_snapshot(null)->>'expires_on'),null::text,'pending proof is not coverage');
+
+select set_config('request.jwt.claim.sub','f7200000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims',jsonb_build_object('sub','f7200000-0000-4000-8000-000000000001','role','authenticated','session_id','f7300000-0000-4000-8000-000000000001')::text,true);
+set local role authenticated;
+select is(public.cueva_receipt_review('f7400000-0000-4000-8000-000000000021',
+ 'f7400000-0000-4000-8000-000000000026','approve','4000',
+ date_trunc('month',now() at time zone 'America/Argentina/Buenos_Aires')::date-1,'transferencia',null,null),
+ 'approved','admin approves a partial amount against the cycle');
+select is((public.cueva_membership_cycle_snapshot('f7100000-0000-4000-8000-000000000004')->>'expires_on'),
+ null::text,'approved partial payment still does not extend membership');
+select is(public.cueva_membership_cash_payment('f7400000-0000-4000-8000-000000000022',
+ 'f7100000-0000-4000-8000-000000000004',null,'6000',
+ date_trunc('month',now() at time zone 'America/Argentina/Buenos_Aires')::date-1),
+ 'f7400000-0000-4000-8000-000000000022'::uuid,'cash opens or reuses the quota and settles with the effective date');
+select is(public.cueva_membership_cash_payment('f7400000-0000-4000-8000-000000000022',
+ 'f7100000-0000-4000-8000-000000000004',null,'6000',
+ date_trunc('month',now() at time zone 'America/Argentina/Buenos_Aires')::date-1),
+ 'f7400000-0000-4000-8000-000000000022'::uuid,'cash replay does not renew twice');
+reset role;
+insert into cycle_test_ids values('correction', 'f7400000-0000-4000-8000-000000000025');
+create temp table cycle_correction_dates as
+select e.expires_on as previous_due,date_trunc('month',now() at time zone 'America/Argentina/Buenos_Aires')::date+1 as corrected
+from cueva_private.membership_cycle_events e where e.period_id=(select period_id from cycle_test_ids where name='own');
+grant select on cycle_correction_dates to authenticated;
+set local role authenticated;
+select is(public.cueva_membership_adjust_due((select period_id from cycle_test_ids where name='correction'),
+ 'f7100000-0000-4000-8000-000000000004',(select period_id from cycle_test_ids where name='own'),
+ (select previous_due from cycle_correction_dates),(select corrected from cycle_correction_dates),'Corrección sintética'),
+ (select period_id from cycle_test_ids where name='correction'),'authorized correction records a new audited expiry');
+select is(public.cueva_membership_adjust_due((select period_id from cycle_test_ids where name='correction'),
+ 'f7100000-0000-4000-8000-000000000004',(select period_id from cycle_test_ids where name='own'),
+ (select previous_due from cycle_correction_dates),(select corrected from cycle_correction_dates),'Corrección sintética'),
+ (select period_id from cycle_test_ids where name='correction'),'identical expiry correction is idempotent');
+select throws_ok($q$select public.cueva_billing_write('f7400000-0000-4000-8000-000000000023',jsonb_build_object(
+ 'kind','period','student_id','f7100000-0000-4000-8000-000000000004',
+ 'month',to_char((now() at time zone 'America/Argentina/Buenos_Aires')::date,'YYYY-MM')))$q$,'P0001',null,
+ 'legacy writer cannot add a calendar period to an enrolled student');
+reset role;
+insert into cycle_test_ids values('prepared_successor',public.cueva_membership_open(
+ 'f7100000-0000-4000-8000-000000000004',(select period_id from cycle_test_ids where name='own')));
+select is((select count(*)::integer from public.cueva_periods
+ where student_id='f7100000-0000-4000-8000-000000000004' and renewal_cycle
+   and month=date_trunc('month',now() at time zone 'America/Argentina/Buenos_Aires')::date),
+ 2,'same-month renewal can coexist with earlier cycle without a duplicate obligation');
+select is((select count(*)::integer from cueva_private.membership_cycle_events e
+  where e.period_id=(select period_id from cycle_test_ids where name='own') and e.kind='settled'),1,'exactly one settlement exists');
+select is((select due_on from public.cueva_periods where id=(select period_id from cycle_test_ids where name='prepared_successor')),
+ (select corrected from cycle_correction_dates),'successor uses the audited expiry without rewriting history');
+set local role authenticated;
+select throws_ok($q$select public.cueva_membership_adjust_due('f7400000-0000-4000-8000-000000000024',
+ 'f7100000-0000-4000-8000-000000000004',(select period_id from cycle_test_ids where name='own'),
+ current_date,current_date+1,'Corrección sintética')$q$,'P0001',null,'correction with existing successor requires review');
+select is(public.cueva_membership_cycle_snapshot('f7100000-0000-4000-8000-000000000004')->>'state','open',
+ 'opened successor is returned to admin with prior confirmed coverage');
+reset role;
 select * from finish();
 rollback;

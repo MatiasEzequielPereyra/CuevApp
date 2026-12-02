@@ -120,3 +120,29 @@ precio, idempotencia, parcial/exceso, fecha futura, liquidación, anulación,
 renovación anticipada y conciliación con sucesor. CI exacta pendiente.
 No se ejecutó PostgreSQL local en este entorno ni se realizaron operaciones
 alojadas. No avanzar a C/D antes de cerrar B y su auditoría.
+
+## FIN-001B2 — Operaciones de cuotas y vigencia
+
+La migración de operaciones agrega un control privado apagado al instalarse.
+La aplicación anterior conserva el lector y escritor calendario durante la
+transición. Habilitar el nuevo contrato es una operación separada.
+
+La cotización por sesión propia o administrador autorizado es de solo lectura.
+La apertura usa el predecesor devuelto por esa lectura como clave de reintento.
+El efectivo abre o recupera la misma cuota dentro de la transacción del ledger.
+Comprobantes conserva su reserva y revisión normal asociadas al UUID de cuota,
+incluida una cuota de renovación futura. Un registro pendiente y una aprobación
+parcial quedan separados de la liquidación.
+
+La restricción original de un período por alumno y mes se conserva para filas
+calendario mediante un índice parcial. El repositorio usa UUID para las claves
+foráneas y para las escrituras del ledger. Los lectores calendario excluyen filas
+de renovación y el nuevo lector las identifica por su UUID. Una cuota abierta
+tras un pago efectivo anterior puede compartir mes con su predecesora. La
+identidad del sucesor impide duplicar la obligación.
+
+El cambio de vigencia requiere el vencimiento esperado, motivo y operación.
+Se agrega evidencia asociada a la liquidación, sin reescribir sus fechas ni
+el importe. El nuevo ciclo toma el vencimiento corregido y su día ancla.
+Los casos con sucesor ya abierto requieren conciliación antes de corregir.
+Las anulaciones conservan la lógica de reapertura y revisión de B1.
