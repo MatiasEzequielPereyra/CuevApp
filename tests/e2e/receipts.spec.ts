@@ -14,7 +14,12 @@ const modules = {
   "react-dom/client": readFileSync("node_modules/react-dom/cjs/react-dom-client.development.js", "utf8"),
   scheduler: readFileSync("node_modules/scheduler/cjs/scheduler.development.js", "utf8"),
   "next/navigation": 'exports.useRouter = () => ({ refresh() { document.body.dataset.refreshed = "true"; } });',
+  "next/image": 'exports.__esModule = true; exports.default = ({ unoptimized, ...props }) => require("react").createElement("img", props);',
   "@/lib/receipts/contracts": transpile("src/lib/receipts/contracts.ts"),
+  "@/lib/payments/money": transpile("src/lib/payments/money.ts"),
+  "@/lib/payments/transfer": transpile("src/lib/payments/transfer.ts"),
+  "@/components/payments/transfer-payment": transpile("src/components/payments/transfer-payment.tsx"),
+  "./transfer-fields": transpile("src/components/payments/transfer-fields.tsx"),
   upload: transpile("src/components/receipts/receipt-upload.tsx"),
   review: transpile("src/components/receipts/receipt-review.tsx"),
   preview: transpile("src/components/receipts/receipt-preview.tsx"),
@@ -198,7 +203,7 @@ test("el alumno reintenta una presentación con la misma operación y sin volver
   await button.click();
   await expect(page.getByRole("status")).toHaveText("No pudimos confirmar la presentación.");
   await button.click();
-  await expect(page.getByRole("status")).toContainText("Comprobante presentado");
+  await expect(page.getByRole("status")).toContainText("Comprobante enviado. Pendiente de aprobación.");
   expect(transfers).toBe(1);
   expect(submitted).toBe(2);
   expect(new Set(operations).size).toBe(1);
@@ -280,7 +285,7 @@ for (const reset of ["recargar la pantalla", "volver a seleccionar el archivo"] 
     else await input.setInputFiles([]);
     await input.setInputFiles({ ...file, name: "mismo-comprobante.png" });
     await button.click();
-    await expect(page.getByRole("status")).toContainText("Comprobante presentado");
+    await expect(page.getByRole("status")).toContainText("Comprobante enviado. Pendiente de aprobación.");
     expect(prepares).toHaveLength(2);
     expect(prepares[1]!.id).not.toBe(prepares[0]!.id);
     expect(prepares[1]!.hash).toBe(prepares[0]!.hash);

@@ -35,6 +35,11 @@ async function renderQueue(state: "pending" | "rejected", options: { offset?: nu
   const client = {
     auth: { getUser: async () => ({ data: { user: { email: "admin@example.test" } } }) },
     from: () => query,
+    rpc: async (name: string, args: { p_receipts: string[] }) => {
+      expect(name).toBe("cueva_receipt_review_amounts");
+      expect(args.p_receipts).toEqual([receiptId]);
+      return { data: [{ id: receiptId, balance: "5000" }] };
+    },
   };
   const pageModule = { exports: {} as { default?: (props: { searchParams: Promise<Record<string, string>> }) => Promise<React.ReactNode> } };
   const fakeLink = ({ href, children, ...rest }: { href: string; children: React.ReactNode }) =>
@@ -114,6 +119,7 @@ for (const viewport of [360, 1440]) {
       await summary.click();
       await expect(page.locator(".receipts-review")).toHaveAttribute("open", "");
       await expect(page.getByText("Formulario de revisión")).toBeVisible();
+      await expect(page.getByText("Saldo pendiente al consultar $ 50", { exact: true })).toBeVisible();
       await summary.click();
       await expect(page.locator(".receipts-review")).not.toHaveAttribute("open");
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
