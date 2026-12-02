@@ -9,6 +9,19 @@ import {
 
 const period = { dueOn: "2026-11-20", periodMonth: "2026-11-01", balanceCents: 7500, studentActive: true };
 
+test("usa los tres mensajes de vigencia sin inventar saldo cuando todavía no hay cuota", () => {
+  const covered = { ...period, balanceCents: "0" };
+  for (const [days, message] of [
+    [3, "Tu cuota vence en 3 días"],
+    [0, "Hoy vence tu membresía"],
+    [-1, "Tu membresía está vencida"],
+  ]) {
+    assert.deepEqual(formatReminderContent(covered, days), {
+      title: message, subject: message, body: "Consultá tu membresía en CUEVA.",
+    });
+  }
+});
+
 test("interpreta el día local de Buenos Aires, no el UTC", () => {
   assert.equal(buenosAiresDate(new Date("2026-11-10T02:30:00.000Z")), "2026-11-09");
   assert.equal(buenosAiresDate(new Date("2026-11-10T03:30:00.000Z")), "2026-11-10");

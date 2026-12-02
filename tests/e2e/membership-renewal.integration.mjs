@@ -1,0 +1,164 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
+import { createClient } from "@supabase/supabase-js";
+import { chromium, expect } from "@playwright/test";
+import pg from "pg";
+import sharp from "sharp";
+
+const { API_URL, DB_URL, CUEVA_PRODUCT_ORIGIN: origin, CUEVA_SERVICE_KEY, MIGRATION_EVIDENCE } = process.env;
+assert.equal(process.env.CUEVA_PRODUCT_AUTH_LOCAL, "1");
+for (const url of [API_URL, DB_URL, origin]) assert.equal(new URL(url).hostname, "127.0.0.1");
+const service = createClient(API_URL, CUEVA_SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+const db = new pg.Client({ connectionString: DB_URL });
+const studentId = randomUUID();
+let browser;
+let rolloutEnabled = false;
+let phase = "setup";
+
+async function account(role) {
+  const email = `fin-renewal-${randomUUID()}@example.test`;
+  const password = `Local!9-${randomUUID()}`;
+  const { data, error } = await service.auth.admin.createUser({ email, password, email_confirm: true });
+  assert.ok(!error && data.user, "synthetic account created");
+  const id = data.user.id;
+  await db.query("insert into public.cueva_profiles(user_id,role) values($1,$2)", [id, role]);
+  await db.query("insert into cueva_private.access_state(user_id,ready,session_not_before) values($1,true,now()-interval '1 minute')", [id]);
+  const context = await browser.newContext();
+  const logged = await context.request.post(origin + "/api/acceso/ingresar", {
+    headers: { origin }, form: { email, password }, maxRedirects: 0,
+  });
+  assert.equal(logged.status(), 303, "real Auth login");
+  return { id, email, context };
+}
+
+async function api(context, path, data) {
+  return context.request.post(origin + path, { headers: { origin }, data });
+}
+
+async function memberRows() {
+  const { rows } = await db.query(`select c.period_id, p.cents, cueva_private.receipt_balance(p.id) as balance
+    from cueva_private.membership_cycles c join public.cueva_periods p on p.id=c.period_id
+    where c.student_id=$1 order by c.opened_at,c.period_id`, [studentId]);
+  return rows;
+}
+
+try {
+  await db.connect();
+  browser = await chromium.launch();
+  const admin = await account("admin");
+  const student = await account("alumno");
+  await db.query("insert into public.cueva_students(id,first_name,last_name,email,joined_on) values($1,'Alumno','Sintético',$2,current_date)", [studentId, student.email]);
+  await db.query(`insert into public.cueva_student_invitations(student_id,email,user_id,state,lease,requested_by)
+    values($1,$2,$3,'sent',$4,$5)`, [studentId, student.email, student.id, randomUUID(), admin.id]);
+  await db.query("update cueva_private.membership_rollout set enabled=true where singleton");
+  rolloutEnabled = true;
+  const { rows: [clock] } = await db.query("select to_char(now() at time zone 'America/Argentina/Buenos_Aires','YYYY-MM-DD') as today");
+  await db.query(`insert into public.cueva_prices(id,effective_month,cents,actor)
+    values($1, date_trunc('month',$2::date)::date,10000,$3) on conflict(effective_month) do nothing`,
+  [randomUUID(), clock.today, admin.id]);
+
+  phase = "automatic first receipt";
+  const page = await student.context.newPage();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto(origin + "/mi-membresia");
+  await expect(page.getByRole("heading", { name: "Mi Membresía" })).toBeVisible();
+  await expect(page.getByText("Sin vigencia confirmada")).toBeVisible();
+  assert.equal((await memberRows()).length, 0, "reading a quote does not create a debt");
+  const image = await sharp({ create: { width: 2, height: 2, channels: 3, background: "#5955ed" } }).png().toBuffer();
+  await page.getByLabel("Archivo del comprobante").setInputFiles({ name: "cuota.png", mimeType: "image/png", buffer: image });
+  await page.getByRole("button", { name: "Presentar comprobante" }).click();
+  await expect(page.getByRole("link", { name: "Abrir comprobante" })).toBeVisible();
+  await expect(page.getByText("Sin vigencia confirmada")).toBeVisible();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "mobile viewport has no horizontal overflow");
+  if (MIGRATION_EVIDENCE) await page.screenshot({ path: join(MIGRATION_EVIDENCE, "fin-renovacion-movil.png"), fullPage: true });
+  const [quota] = await memberRows();
+  assert.ok(quota?.period_id);
+  const { rows: [receipt] } = await db.query("select id,state,payment_id from public.cueva_payment_receipts where period_id=$1", [quota.period_id]);
+  assert.ok(receipt?.state === "pending" && receipt.payment_id === null);
+  assert.equal((await memberRows()).length, 1);
+  const firstReplay = await api(student.context, "/api/membresia", { previous: null });
+  assert.equal(firstReplay.status(), 200);
+  assert.equal((await firstReplay.json()).period, quota.period_id);
+
+  phase = "admin partial receipt and cash";
+  const price = BigInt(quota.cents);
+  const partial = (price / 200n) * 100n;
+  assert.ok(partial > 0n && partial < price);
+  const review = { id: receipt.id, operation: randomUUID(), action: "approve", amount: String(partial / 100n), date: clock.today, method: "transferencia" };
+  assert.equal((await api(student.context, "/api/comprobantes/revisar", review)).status(), 403);
+  assert.equal((await api(admin.context, "/api/comprobantes/revisar", review)).status(), 200);
+  await page.reload();
+  await expect(page.getByText("Sin vigencia confirmada")).toBeVisible();
+  const cash = { op: randomUUID(), p: { kind: "renewal_cash", student_id: studentId, previous: null, cents: String(price - partial), paid_on: clock.today } };
+  assert.equal((await api(admin.context, "/api/pagos", cash)).status(), 200);
+  assert.equal((await api(admin.context, "/api/pagos", cash)).status(), 200);
+  const { rows: [totals] } = await db.query(`select (select count(*) from public.cueva_payments where period_id=$1) as payments,
+    (select count(*) from cueva_private.membership_cycle_events where period_id=$1 and kind='settled') as settlements`, [quota.period_id]);
+  assert.deepEqual(totals, { payments: "2", settlements: "1" });
+  await page.reload();
+  await expect(page.getByText("Sin vigencia confirmada")).toHaveCount(0);
+  await expect(page.getByText("Próximo vencimiento")).toBeVisible();
+
+  phase = "admin pages";
+  const desk = await admin.context.newPage();
+  await desk.setViewportSize({ width: 1440, height: 900 });
+  await desk.emulateMedia({ colorScheme: "light" });
+  await desk.goto(origin + "/cuenta");
+  await expect(desk.getByText("Membresías vencidas", { exact: true })).toBeVisible();
+  await desk.goto(origin + `/alumnos?id=${studentId}`);
+  await expect(desk.getByRole("link", { name: "Ver historial y corregir vencimiento" })).toBeVisible();
+  await desk.goto(origin + `/pagos?alumno=${studentId}`);
+  await expect(desk.getByRole("heading", { name: "Vigencia y renovación" })).toBeVisible();
+  await expect(desk.getByRole("heading", { name: "Crear período mensual" })).toHaveCount(0);
+  await expect(desk.getByText("Corregir vencimiento", { exact: true })).toBeVisible();
+  assert.equal(await desk.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  if (MIGRATION_EVIDENCE) await desk.screenshot({ path: join(MIGRATION_EVIDENCE, "fin-renovacion-admin.png"), fullPage: true });
+
+  phase = "renewal roster";
+  await desk.goto(origin + "/alumnos?q=Sint%C3%A9tico");
+  await expect(desk.getByText("Cuota: Al día", { exact: true }).first()).toBeVisible();
+
+  phase = "legacy student fixture";
+  const legacyStudent = randomUUID();
+  const legacyQuota = randomUUID();
+  const legacyPayment = randomUUID();
+  await db.query(`insert into public.cueva_students(id,first_name,last_name,email,joined_on)
+    values($1,'Ficha','Histórica',$2,date '2020-01-15')`, [legacyStudent, `${legacyStudent}@example.test`]);
+  phase = "legacy quota fixture";
+  await db.query(`insert into public.cueva_periods(id,student_id,month,due_on,cents,price_id,actor)
+    select $1,$2,(date_trunc('month',$3::timestamp)-interval '1 month')::date,
+      (date_trunc('month',$3::timestamp)-interval '1 month')::date+14,cents,price_id,$4
+    from public.cueva_periods where id=$5`, [legacyQuota, legacyStudent, clock.today, admin.id, quota.period_id]);
+  phase = "legacy payment fixture";
+  await db.query(`insert into public.cueva_payments(id,period_id,cents,paid_on,method,actor)
+    values($1,$2,$3,$4::date,'efectivo',$5)`, [legacyPayment, legacyQuota, String(price), clock.today, admin.id]);
+  phase = "legacy adoption preview";
+  await desk.goto(origin + `/pagos?alumno=${legacyStudent}`);
+  const adopt = desk.locator("summary").filter({ hasText: "Incorporar cuota histórica pagada" });
+  await expect(adopt).toBeVisible();
+  await adopt.focus();
+  await expect(adopt).toBeFocused();
+  await adopt.press("Enter");
+  phase = "legacy adoption confirmation";
+  await desk.getByRole("button", { name: "Confirmar incorporación" }).click();
+  await expect(adopt).toHaveCount(0);
+  const { rows: [adoption] } = await db.query(`select p.id,m.id as payment,p.cents::text,p.renewal_cycle
+    from cueva_private.membership_legacy_adoptions a
+    join public.cueva_periods p on p.id=a.period_id
+    join public.cueva_payments m on m.period_id=p.id where a.student_id=$1`, [legacyStudent]);
+  assert.deepEqual(adoption, { id: legacyQuota, payment: legacyPayment, cents: String(price), renewal_cycle: true });
+  phase = "roster across period months";
+  await desk.goto(origin + "/alumnos?q=Hist%C3%B3rica");
+  await expect(desk.getByText("Cuota: Al día", { exact: true })).toBeVisible();
+  console.log("PASS renewal: first private receipt, partial approval, one cash settlement, roles, responsive views and audited legacy adoption.");
+} catch (error) {
+  const databaseCode = typeof error?.code === "string" && /^[0-9A-Z]{5}$/.test(error.code) ? ` SQLSTATE ${error.code}.` : "";
+  console.error(`FAIL membership renewal interface at ${phase}.${databaseCode} Sensitive diagnostics omitted.`);
+  process.exitCode = 1;
+} finally {
+  await browser?.close();
+  if (rolloutEnabled) await db.query("update cueva_private.membership_rollout set enabled=false where singleton");
+  await db.end();
+}

@@ -21,7 +21,7 @@ export function buildInternalInboxPayload(
     periodMonth: context.periodMonth,
     balanceCents: context.balanceCents,
     studentActive: true,
-  });
+  }, context.reminderDays);
   return {
     delivery_id: deliveryId,
     notification_id: context.notificationId,
@@ -76,7 +76,7 @@ export function createInternalInboxProvider(db: SupabaseClient) {
         }
         if (result.reason !== "balance_changed" || result.balance_cents == null
           || !/^[0-9]+$/.test(String(result.balance_cents))
-          || BigInt(result.balance_cents) <= 0n) {
+          || BigInt(result.balance_cents) < 0n) {
           return { outcome: "skipped", errorCode: "notification_not_relevant" };
         }
         currentContext = { ...currentContext, balanceCents: String(result.balance_cents) };

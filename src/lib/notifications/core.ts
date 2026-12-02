@@ -110,10 +110,29 @@ function formatArsCents(cents: bigint): string {
   return cents % 100n === 0n ? formattedWhole : `${formattedWhole},${fraction}`;
 }
 
-export function formatReminderContent(period: NotificationPeriod) {
+const membershipReminderTitles = {
+  3: "Tu cuota vence en 3 días",
+  0: "Hoy vence tu membresía",
+  [-1]: "Tu membresía está vencida",
+} as const;
+
+export type MembershipReminderDays = keyof typeof membershipReminderTitles;
+
+export function membershipReminderDay(value: number): value is MembershipReminderDays {
+  return value === 3 || value === 0 || value === -1;
+}
+
+export function formatReminderContent(period: NotificationPeriod, reminderDays?: number) {
   parseIsoDate(period.dueOn);
   parseIsoDate(period.periodMonth);
   const balanceCents = parseBalanceCents(period.balanceCents);
+  if (reminderDays !== undefined && membershipReminderDay(reminderDays)) {
+    const title = membershipReminderTitles[reminderDays];
+    const body = balanceCents > 0n
+      ? `El saldo pendiente de tu cuota es de ${formatArsCents(balanceCents)}. Consultá tu membresía en CUEVA.`
+      : "Consultá tu membresía en CUEVA.";
+    return { title, subject: title, body };
+  }
   if (balanceCents <= 0n) throw new TypeError("El saldo debe ser mayor que cero");
   const month = new Intl.DateTimeFormat("es-AR", {
     month: "long", year: "numeric", timeZone: "UTC",

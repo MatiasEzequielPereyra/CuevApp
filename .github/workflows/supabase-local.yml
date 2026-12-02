@@ -231,7 +231,7 @@ jobs:
           export CUEVA_REST_URL="$API_URL/rest/v1"
           export CUEVA_LAB_STORAGE_ORIGIN="$API_URL"
           export NEXT_TELEMETRY_DISABLED=1
-          VERCEL_ENV=production npm run dev -- --port 3000 > /tmp/cueva-next.log 2>&1 &
+          CUEVA_MEMBERSHIP_RENEWAL_ENABLED=1 VERCEL_ENV=production npm run dev -- --port 3000 > /tmp/cueva-next.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           set -o pipefail
@@ -253,6 +253,7 @@ jobs:
               cat /tmp/cueva-next.log
               exit 1
             }
+            node tests/e2e/membership-renewal.integration.mjs | tee "$MIGRATION_EVIDENCE/membership-renewal.txt"
           fi
 
       - name: Upload migration evidence

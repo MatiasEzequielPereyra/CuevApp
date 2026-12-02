@@ -5,7 +5,7 @@ import { StudentPageHeading } from "./student-shell";
 
 type MembershipSummary = {
   active: boolean;
-  current: { due_on: string; balance: string; status: "paid" | "overdue" | "pending" } | null;
+  current: { due_on: string | null; balance: string | null; status: "paid" | "overdue" | "pending" } | null;
 };
 
 const dateFormat = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "long", timeZone: "UTC" });
@@ -42,8 +42,8 @@ export function StudentHome({ name, membership, unread }: {
             {period && <span className="student-status" data-status={period.status}>{statusLabel[period.status]}</span>}
           </div>
           {period ? <dl className="student-quota-details">
-            <div><dt>Saldo pendiente</dt><dd>{pesos(period.balance)}</dd></div>
-            <div><dt>Vencimiento</dt><dd><time dateTime={period.due_on}>{dateFormat.format(new Date(`${period.due_on}T00:00:00Z`))}</time></dd></div>
+            {period.balance !== null && <div><dt>Saldo pendiente</dt><dd>{pesos(period.balance)}</dd></div>}
+            {period.due_on && <div><dt>Vencimiento</dt><dd><time dateTime={period.due_on}>{dateFormat.format(new Date(`${period.due_on}T00:00:00Z`))}</time></dd></div>}
           </dl> : <p>{membership ? "Todavía no hay una cuota registrada para este período." : "No pudimos consultar el estado de tu cuota."}</p>}
           {membership && !membership.active && <p>Membresía inactiva</p>}
           <span className="student-text-link">Ver mi membresía <StudentIcon name="arrow" /></span>
