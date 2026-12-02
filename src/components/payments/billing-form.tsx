@@ -3,7 +3,7 @@ import { useEffect, useRef,useState } from "react";
 import {useRouter} from "next/navigation";
 import {toCents} from "@/lib/payments/money";
 import {clearPendingOperation,operationForSubmission,persistPendingOperation,readPendingOperation} from "@/lib/payments/operation-key";
-export function BillingForm({kind,studentId,periodId,paymentId,month,today,actorId,previous,expectedDue,fingerprint}:{kind:"price"|"period"|"payment"|"reverse"|"renewal_cash"|"renewal_due"|"renewal_adopt";studentId?:string;periodId?:string;paymentId?:string;month:string;today:string;actorId:string;previous?:string|null;expectedDue?:string;fingerprint?:string}){
+export function BillingForm({kind,studentId,periodId,paymentId,month,today,actorId,previous,expectedDue,fingerprint}:{kind:"price"|"period"|"payment"|"reverse"|"renewal_cash"|"renewal_due"|"renewal_adopt"|"renewal_reconcile";studentId?:string;periodId?:string;paymentId?:string;month:string;today:string;actorId:string;previous?:string|null;expectedDue?:string;fingerprint?:string}){
  const router=useRouter();const busy=useRef(false);const operation=useRef<{op:string;payload:string}|null>(null);const [pending,setPending]=useState(false),[message,setMessage]=useState("");const [operationPending,setOperationPending]=useState(false),[operationRejected,setOperationRejected]=useState(false);
  const storageKey=`cueva:billing-operation:${actorId}:${kind}:${studentId??"global"}:${periodId??paymentId??previous??"none"}`;
  useEffect(()=>{const saved=readPendingOperation(storageKey);if(!saved||busy.current)return;operation.current=saved;setOperationPending(true);setPending(true);busy.current=true;
@@ -18,8 +18,9 @@ export function BillingForm({kind,studentId,periodId,paymentId,month,today,actor
  {kind==="reverse"&&<label>Motivo de anulación<input name="reason" minLength={3} maxLength={300} required/></label>}
  {kind==="renewal_cash"&&<label>Fecha efectiva del pago<input type="date" name="paid_on" required defaultValue={today} max={today}/></label>}
  {kind==="renewal_due"&&<><label>Nuevo vencimiento<input type="date" name="due" required defaultValue={expectedDue}/></label><label>Motivo de corrección<input name="reason" minLength={3} maxLength={300} required/></label></>}
- {kind==="renewal_adopt"&&<input type="hidden" name="fingerprint" value={fingerprint}/>}
- {message&&<p role="status">{message}</p>}<button disabled={pending}>{pending?"Guardando…":({price:"Guardar precio",period:"Crear período",payment:"Confirmar pago",reverse:"Anular pago",renewal_cash:"Confirmar efectivo",renewal_due:"Confirmar vencimiento",renewal_adopt:"Confirmar incorporación"}[kind])}</button>
+ {(kind==="renewal_adopt"||kind==="renewal_reconcile")&&<input type="hidden" name="fingerprint" value={fingerprint}/>}
+ {kind==="renewal_reconcile"&&<label>Motivo de conciliación<input name="reason" minLength={3} maxLength={300} required/></label>}
+ {message&&<p role="status">{message}</p>}<button disabled={pending}>{pending?"Guardando…":({price:"Guardar precio",period:"Crear período",payment:"Confirmar pago",reverse:"Anular pago",renewal_cash:"Confirmar efectivo",renewal_due:"Confirmar vencimiento",renewal_adopt:"Confirmar incorporación",renewal_reconcile:"Confirmar conciliación"}[kind])}</button>
  {operationPending&&operationRejected&&<p role="status">El servidor confirmó que el intento no se aplicó. Podés corregir los datos y volver a guardar.</p>}
  </form>;
 }

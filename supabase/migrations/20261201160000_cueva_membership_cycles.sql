@@ -22,17 +22,18 @@ create table cueva_private.membership_cycle_events (
   kind text not null check(kind in ('settled','reopened','review_required')),
   payment_id uuid unique references public.cueva_payments(id),
   reversal_id uuid unique references public.cueva_reversals(id),
+  review_event_no bigint unique references cueva_private.membership_cycle_events(event_no),
   starts_on date,
   expires_on date,
   anchor_day smallint,
   recorded_at timestamptz not null default clock_timestamp(),
   check (
-    (kind = 'settled' and payment_id is not null and reversal_id is null
+    (kind = 'settled' and (payment_id is null) <> (review_event_no is null) and reversal_id is null
      and starts_on is not null and expires_on is not null and starts_on < expires_on
      and anchor_day is not null and anchor_day between 1 and 31)
-    or (kind = 'review_required' and payment_id is not null and reversal_id is null
+    or (kind = 'review_required' and payment_id is not null and reversal_id is null and review_event_no is null
      and starts_on is null and expires_on is null and anchor_day is null)
-    or (kind = 'reopened' and payment_id is null and reversal_id is not null
+    or (kind = 'reopened' and payment_id is null and reversal_id is not null and review_event_no is null
      and starts_on is null and expires_on is null and anchor_day is null)
   )
 );

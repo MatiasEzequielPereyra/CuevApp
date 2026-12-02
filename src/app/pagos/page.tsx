@@ -222,7 +222,13 @@ export default async function Payments({ searchParams }: {
                   <h2 id="vigencia">Vigencia y renovación</h2>
                   {cycle.state === "review_required" ? <>
                     <p>El historial requiere conciliación antes de abrir otra cuota.</p>
-                    {transition?.state === "adoptable" ? <details>
+                    {cycle.reconciliation ? <details>
+                      <summary>Conciliar pago confirmado</summary>
+                      <p>Pago efectivo: <time dateTime={cycle.reconciliation.paid_on}>{cycle.reconciliation.paid_on}</time>.</p>
+                      <p>{cycle.reconciliation.decision === "preserve_granted_coverage" ? "Se conserva la vigencia ya otorgada para no modificar renovaciones posteriores." : "La vigencia se calcula desde el pago confirmado y la cuota anterior."} Hasta <time dateTime={cycle.reconciliation.expires_on}>{cycle.reconciliation.expires_on}</time>. No se modifican los pagos ni se cobra nuevamente.</p>
+                      {cycle.enabled ? <BillingForm kind="renewal_reconcile" studentId={student} periodId={cycle.reconciliation.period_id}
+                        fingerprint={cycle.reconciliation.fingerprint} month={month} today={today} actorId={user.id}/> : <p>La conciliación está pausada.</p>}
+                    </details> : transition?.state === "adoptable" ? <details>
                       <summary>Incorporar cuota histórica pagada</summary>
                       <p>Con el pago efectivo del <time dateTime={transition.paid_on}>{transition.paid_on}</time> se registra vigencia hasta el <time dateTime={transition.expires_on}>{transition.expires_on}</time>.</p>
                       <p>El historial se incorpora usando la cuota y los pagos existentes.</p>

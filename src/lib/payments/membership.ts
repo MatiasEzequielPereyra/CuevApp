@@ -27,6 +27,7 @@ export type RenewalSnapshot = {
   days_remaining?: number | null;
   receipts?: Receipt[];
   history?: RenewalHistory[];
+  reconciliation?: { period_id: string; paid_on: string; starts_on: string; expires_on: string; decision: "preserve_granted_coverage" | "derive_from_confirmed_payment"; fingerprint: string } | null;
 };
 
 export type RenewalMetrics = { current: number; expiring: number; overdue: number };

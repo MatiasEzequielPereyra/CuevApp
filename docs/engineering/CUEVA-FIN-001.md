@@ -1,6 +1,6 @@
 # CUEVA-FIN-001 — renovación mensual individual
 
-Estado: **PARTIAL / DRAFT; no apto para activar ni integrar como entrega funcional**.
+Estado: **Candidato de integración; pendiente de CI exacta y auditoría final. Activación alojada separada.**
 Base verificada: `2a8880f46046255b05bf65b93002dfbca650d93e`. El encargo posterior reemplaza la fecha fija de alta,
 los períodos manuales y las alertas V1 -5/-1 para el nuevo modelo.
 No se modifican fuentes históricas protegidas.
@@ -256,3 +256,30 @@ intentos inciertos antes de reanudar. Las vigencias incorporadas, pagos y
 auditorías se mantienen. Un código anterior a FIN-001 omitiría cuotas de
 renovación en sus lectores, por lo que la recuperación de código en ese
 estado debe conservar el contrato de lectura nuevo.
+
+## Cierre de auditoría — conciliación y reinicio prelaunch
+
+Se agregó una operación administrativa explícita para el primer ciclo en revisión
+con saldo cero. El administrador ve la fecha real del pago y la vigencia a
+conservar, escribe un motivo y confirma la evidencia con CAS bajo el lock común.
+Si ya había cobertura otorgada, se conserva esa cobertura, incluida una corrección
+anterior, sin cambiar fechas efectivas de dinero ni los ciclos sucesores. Si nunca
+hubo cobertura confirmada, se calcula con la fecha efectiva y predecesor ya conciliado.
+La operación agrega un evento de liquidación enlazado al evento en revisión y una
+fila de auditoría privada; no crea pagos ni reescribe eventos anteriores. Si hay
+saldo o un ciclo anterior sin resolver, no ofrece conciliación. Esta es una decisión
+administrativa explícita y no una modificación silenciosa del calendario.
+La regresión conserva el camino anterior de reemplazo equivalente y agrega 22
+aserciones para la nueva operación, sus permisos, reintento, CAS, integridad y
+continuidad de renovaciones. CI pendiente del nuevo HEAD.
+
+El propietario autorizó y se verificó un reinicio financiero único de los datos de
+prueba de la instalación alojada: cinco alumnos, cuentas, rutinas, entrenamientos,
+precio y comunicados conservados; cero cuotas, pagos, anulaciones y comprobantes
+activos. El archivo privado del comprobante y el respaldo lógico privado se
+conservaron. La migración operacional alojada del archivo fue
+`20261202144204_fin001_prelaunch_financial_test_archive`; no repetir ni copiar
+sus datos al repositorio. No se requiere adopción masiva para estos alumnos,
+pero se conserva el clasificador y la adopción conservadora como protección para
+otros historiales. Antes de activar, verificar de nuevo que no aparecieron períodos
+calendario. La activación y migraciones alojadas no forman parte del merge.
