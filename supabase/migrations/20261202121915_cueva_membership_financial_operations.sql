@@ -250,6 +250,7 @@ declare
   needs_review boolean;
   history jsonb;
   receipts jsonb;
+  reconciliation jsonb;
 begin
   if not exists(select 1 from cueva_private.membership_rollout r where r.singleton and r.enabled) then return null; end if;
   select s.active into active_student from public.cueva_students s where s.id=target;
@@ -313,8 +314,17 @@ begin
   where c.student_id=target;
 
   if needs_review or last_event.kind='review_required' then
+    if coalesce(cueva_private.billing_admin(),false) then
+      reconciliation:=cueva_private.membership_reconciliation_evidence(target);
+      if reconciliation is not null then
+        reconciliation:=jsonb_build_object('period_id',reconciliation->>'period_id',
+          'paid_on',reconciliation->>'paid_on','starts_on',reconciliation->>'starts_on',
+          'expires_on',reconciliation->>'expires_on','decision',reconciliation->>'decision',
+          'fingerprint',md5(reconciliation::text));
+      end if;
+    end if;
     return jsonb_build_object('state','review_required','active',active_student,'today',today,
-      'enabled',cueva_private.membership_enabled(),'history',history);
+      'enabled',cueva_private.membership_enabled(),'history',history,'reconciliation',reconciliation);
   end if;
 
   return jsonb_build_object('state',case when active_student then state else 'inactive' end,
