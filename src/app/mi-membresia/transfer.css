@@ -10,7 +10,19 @@
   background: var(--surface, Canvas);
 }
 .transfer-dialog::backdrop { background: rgb(0 0 0 / 60%); }
-.transfer-dialog button, .transfer-dialog a { display: inline-flex; margin: .25rem .5rem .25rem 0; }
+.transfer-dialog h2 { margin-block: 0 .5rem; }
+.transfer-dialog button, .transfer-return button, .transfer-copy button {
+  min-height: 44px;
+  padding: .5rem .75rem;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  background: var(--background);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.transfer-dialog button { margin: .25rem .5rem .25rem 0; }
+.transfer-dialog button.transfer-primary { background: #5955ed; color: white; border-color: transparent; }
 .transfer-primary {
   margin-block: 1rem .5rem;
   padding: .7rem 1.25rem;
@@ -24,9 +36,21 @@
   cursor: pointer;
 }
 .transfer-primary:disabled { opacity: .65; cursor: wait; }
-.transfer-copy { display: grid; gap: .25rem; margin-block: .5rem; }
+.transfer-copy { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .25rem .5rem; margin-block: .5rem; }
 .transfer-copy label, .transfer-copy input { display: block; width: 100%; box-sizing: border-box; }
-.transfer-copy button { justify-self: start; }
+.transfer-copy input {
+  min-height: 44px;
+  margin-top: .2rem;
+  padding: .45rem;
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+  background: var(--background);
+  color: var(--text);
+  font: inherit;
+}
+.transfer-copy button { margin: 0; }
+.transfer-copy [role="status"] { grid-column: 1 / -1; }
+.transfer-copy [role="status"]:empty { display: none; }
 .transfer-return { display: grid; gap: .4rem; justify-items: start; }
 .transfer-preview { min-width: 0; overflow-wrap: anywhere; }
 .transfer-preview img { display: block; width: 100%; height: auto; max-height: 20rem; object-fit: contain; }

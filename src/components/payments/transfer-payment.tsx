@@ -188,7 +188,7 @@ export function TransferPayment({ owner, onReceipt, onSharedFile }: {
         <CopyField label="Importe en pesos" key={quote.cents} value={`${BigInt(quote.cents) / 100n},${String(BigInt(quote.cents) % 100n).padStart(2, "0")}`}/>
         <TransferFields key={quote.destination.version} destination={quote.destination}/>
         <p>Ingresá el alias y el importe en tu aplicación y verificá el titular antes de transferir.</p>
-        <button type="button" disabled={pending} onClick={() => void begin(true)}>Abrir Mercado Pago</button>
+        <button className="transfer-primary" type="button" disabled={pending} onClick={() => void begin(true)}>Abrir Mercado Pago</button>
         <button type="button" disabled={pending} onClick={() => void begin(false)}>Transferir desde otro banco</button>
         <p role="status">{message}</p>
         {bank && <p>Volvé a CUEVA después de transferir. Guardá tu comprobante en Archivos o Galería para adjuntarlo.</p>}
