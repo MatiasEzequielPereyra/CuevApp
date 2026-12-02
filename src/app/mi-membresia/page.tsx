@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { StudentPageHeading, StudentShell } from "@/components/routines/student-shell";
 import { pesos } from "@/lib/payments/money";
+import { readRenewal, type RenewalSnapshot } from "@/lib/payments/membership";
 import { productConfig, userClient } from "@/lib/product-auth/server";
 import { ReceiptUpload } from "@/components/receipts/receipt-upload";
 import { receiptState, type Receipt } from "@/lib/receipts/contracts";
@@ -33,6 +34,58 @@ function PaymentDate({ value }: { value: string }) {
 }
 
 type ReceiptPeriod = { id: string; receipts: Receipt[] };
+
+function RenewalDetails({ data }: { data: RenewalSnapshot }) {
+  const receipts = data.receipts ?? [];
+  const history = data.history ?? [];
+  const lastPayment = history.reduce<string | null>((last, cycle) =>
+    cycle.last_paid_on && (!last || cycle.last_paid_on > last) ? cycle.last_paid_on : last, null);
+  const receipt = receipts.find(item => item.state === "pending") ?? receipts[0];
+  const days = data.days_remaining;
+  const state = !data.active ? "Inactiva" : days == null ? "Sin vigencia confirmada"
+      : days < 0 ? "Vencida" : days <= 3 ? "Próxima a vencer" : "Al día";
+  return <>
+    <div className="membership-summary">
+      <section className="membership-card membership-current">
+        <h2>Tu cuota</h2>
+          <dl className="membership-details">
+            <div><dt>Importe de la cuota</dt><dd>{data.price ? pesos(data.price) : "Todavía no está disponible"}</dd></div>
+            <div><dt>Saldo pendiente</dt><dd>{data.balance ? pesos(data.balance) : "Sin cuota abierta"}</dd></div>
+            <div><dt>Comprobante</dt><dd>{receipt ? receiptState[receipt.state] : "Sin presentación"}</dd></div>
+          </dl>
+          {receipt && <a href={`/api/comprobantes?id=${receipt.id}`} target="_blank" rel="noopener noreferrer">Abrir comprobante</a>}
+          {!data.enabled && <p>La apertura de cuotas está pausada.</p>}
+          {data.active && data.enabled && (data.state === "open" || data.state === "offered")
+            && !receipts.some(item => item.state === "pending") &&
+            <ReceiptUpload key={data.period_id ?? data.expected_previous ?? "first"}
+              period={data.period_id ?? null} expectedPrevious={data.expected_previous ?? null}/>}
+      </section>
+      <section className="membership-card membership-account">
+        <h2>Estado de membresía</h2>
+        <dl>
+          <div><dt>Membresía</dt><dd>{state}</dd></div>
+          <div><dt>Último pago confirmado</dt><dd>{lastPayment ? <PaymentDate value={lastPayment}/> : "—"}</dd></div>
+          <div><dt>Próximo vencimiento</dt><dd>{data.expires_on ? <PaymentDate value={data.expires_on}/> : "—"}</dd></div>
+          <div><dt>Días restantes</dt><dd>{days == null ? "—" : Math.max(0, days)}</dd></div>
+        </dl>
+      </section>
+    </div>
+    <section className="membership-history"><h2>Historial de cuotas</h2>
+      {!history.length && <p>Todavía no hay cuotas de renovación.</p>}
+      {history.map(cycle => <details className="membership-card" key={cycle.id}>
+        <summary>
+          <span><PaymentDate value={cycle.due_on}/></span>
+          <span className="student-status">{cycle.state === "settled" ? "Pagada" : "Pendiente"}</span>
+        </summary>
+        <dl className="membership-details">
+          <div><dt>Importe</dt><dd>{pesos(cycle.cents)}</dd></div>
+          <div><dt>Saldo</dt><dd>{pesos(cycle.balance)}</dd></div>
+          {cycle.expires_on && <div><dt>Vigencia hasta</dt><dd><PaymentDate value={cycle.expires_on}/></dd></div>}
+        </dl>
+      </details>)}
+    </section>
+  </>;
+}
 
 function PeriodDetails({ period, files }: { period: MembershipPeriod; files?: ReceiptPeriod | undefined }) {
   return <>
@@ -80,18 +133,22 @@ export default async function MembershipPage() {
     return <main className="shell"><h1>Acceso restringido</h1><Link href="/cuenta">Mi cuenta</Link></main>;
   }
 
-  const [{ data: snapshot, error: readError }, receiptPeriods] = await Promise.all([
+  const [renewal, { data: snapshot, error: readError }, receiptPeriods] = await Promise.all([
+    readRenewal(client, null),
     client.rpc("cueva_membership_snapshot"),
     client.rpc("cueva_receipt_periods"),
   ]);
   const data = snapshot as Membership | null;
   const files = receiptPeriods.error ? null : receiptPeriods.data as Record<string, ReceiptPeriod> | null;
+  const needsReview = renewal.snapshot?.state === "review_required";
+  const currentRenewal = needsReview ? null : renewal.snapshot;
   return <StudentShell active="membresia">
     <StudentPageHeading title="Mi Membresía" />
-    {readError || !data ? <section className="student-card">
+    {needsReview && <p className="student-note" role="status">El gimnasio tiene que revisar tu historial antes de abrir otra cuota.</p>}
+    {renewal.unavailable || (!currentRenewal && (readError || !data)) ? <section className="student-card">
       <div><h2>No pudimos cargar tu membresía</h2><p>Si el problema continúa, consultá con el gimnasio.</p></div>
       <Link className="student-text-link" href="/mi-membresia">Reintentar</Link>
-    </section> : <>
+    </section> : currentRenewal ? <RenewalDetails data={currentRenewal}/> : data ? <>
       {!files && <p className="student-note" role="status">Los comprobantes no están disponibles por el momento.</p>}
       <div className="membership-summary">
         <section className="membership-card membership-current" aria-labelledby="membership-current-title">
@@ -119,6 +176,6 @@ export default async function MembershipPage() {
           <PeriodDetails period={period} files={files?.[period.month]}/>
         </details>)}
       </section>
-    </>}
+    </> : null}
   </StudentShell>;
 }

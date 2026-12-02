@@ -3,7 +3,8 @@ begin;
 -- The legacy app remains operational until an authorized activation.
 create table cueva_private.membership_rollout (
   singleton boolean primary key default true check(singleton),
-  enabled boolean not null default false
+  enabled boolean not null default false,
+  paused boolean not null default false
 );
 insert into cueva_private.membership_rollout default values;
 alter table cueva_private.membership_rollout enable row level security;
@@ -85,7 +86,7 @@ end $$;
 
 create function cueva_private.membership_enabled()
 returns boolean language sql stable security invoker set search_path='' as $$
-  select coalesce((select r.enabled from cueva_private.membership_rollout r where r.singleton),false)
+  select coalesce((select r.enabled and not r.paused from cueva_private.membership_rollout r where r.singleton),false)
 $$;
 
 create index membership_cycles_by_student on cueva_private.membership_cycles(student_id,opened_at,period_id);
@@ -109,7 +110,7 @@ declare
   history jsonb;
   receipts jsonb;
 begin
-  if not cueva_private.membership_enabled() then return null; end if;
+  if not exists(select 1 from cueva_private.membership_rollout r where r.singleton and r.enabled) then return null; end if;
   select s.active into active_student from public.cueva_students s where s.id=target;
   if not found then raise exception 'Alumno no disponible' using errcode='42501'; end if;
 
@@ -172,9 +173,10 @@ begin
   where c.student_id=target;
 
   return jsonb_build_object('state',case when active_student then state else 'inactive' end,
+    'enabled',cueva_private.membership_enabled(),
     'active',active_student,'today',today,'price',amount::text,'due_on',due,
     'period_id',quota.id,'expected_previous',offer_previous,
-    'balance',case when quota.id is not null then cueva_private.receipt_balance(quota.id)::text else amount::text end,
+    'balance',case when quota.id is not null then cueva_private.receipt_balance(quota.id)::text end,
     'covered_period_id',covered.period_id,'expires_on',covered.expires_on,
     'days_remaining',covered.expires_on-today,'history',history,'receipts',coalesce(receipts,'[]'::jsonb));
 end $$;
@@ -186,6 +188,41 @@ $$;
 revoke all on function cueva_private.membership_cycle_snapshot(uuid),public.cueva_membership_cycle_snapshot(uuid)
 from public,anon,authenticated,service_role;
 grant execute on function cueva_private.membership_cycle_snapshot(uuid),public.cueva_membership_cycle_snapshot(uuid)
+to authenticated;
+
+create function cueva_private.membership_overview()
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare
+  today date := (now() at time zone 'America/Argentina/Buenos_Aires')::date;
+  metrics jsonb;
+begin
+  if not cueva_private.billing_admin() then raise exception 'Acceso restringido' using errcode='42501'; end if;
+  if not exists(select 1 from cueva_private.membership_rollout r where r.singleton and r.enabled) then return null; end if;
+  with coverage as (
+    select c.student_id, max(cueva_private.membership_effective_due(last.event_no,last.expires_on))
+      filter(where last.kind='settled') as expires_on,
+      bool_or(last.kind='review_required' or (last.kind='reopened' and exists(
+        select 1 from cueva_private.membership_cycles successor where successor.previous_period_id=c.period_id
+      ))) as needs_review
+    from cueva_private.membership_cycles c join public.cueva_students s on s.id=c.student_id and s.active
+    left join lateral (select e.* from cueva_private.membership_cycle_events e
+      where e.period_id=c.period_id order by e.event_no desc limit 1) last on true
+    group by c.student_id
+  )
+  select jsonb_build_object(
+    'current',count(*) filter(where expires_on>today+3),
+    'expiring',count(*) filter(where expires_on between today and today+3),
+    'overdue',count(*) filter(where expires_on<today)
+  ) into metrics from coverage where not coalesce(needs_review,false);
+  return metrics;
+end $$;
+create function public.cueva_membership_overview()
+returns jsonb language sql stable security invoker set search_path='' as $$
+  select cueva_private.membership_overview()
+$$;
+revoke all on function cueva_private.membership_overview(),public.cueva_membership_overview()
+from public,anon,authenticated,service_role;
+grant execute on function cueva_private.membership_overview(),public.cueva_membership_overview()
 to authenticated;
 
 create function cueva_private.membership_open(p_student uuid,p_previous uuid)

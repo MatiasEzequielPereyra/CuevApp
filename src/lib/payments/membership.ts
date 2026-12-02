@@ -1,0 +1,42 @@
+import type { userClient } from "@/lib/product-auth/server";
+import type { Receipt } from "@/lib/receipts/contracts";
+
+export type RenewalHistory = {
+  id: string;
+  cents: string;
+  balance: string;
+  due_on: string;
+  expires_on: string | null;
+  last_paid_on: string | null;
+  state: "open" | "settled" | "reopened" | "review_required";
+};
+
+export type RenewalSnapshot = {
+  state: "offered" | "open" | "price_missing" | "inactive" | "review_required";
+  enabled: boolean;
+  active: boolean;
+  today: string;
+  price?: string | null;
+  balance?: string | null;
+  due_on?: string;
+  period_id?: string | null;
+  expected_previous?: string | null;
+  covered_period_id?: string | null;
+  expires_on?: string | null;
+  days_remaining?: number | null;
+  receipts?: Receipt[];
+  history?: RenewalHistory[];
+};
+
+export type RenewalMetrics = { current: number; expiring: number; overdue: number };
+
+export function renewalInterfaceEnabled() {
+  return process.env.CUEVA_MEMBERSHIP_RENEWAL_ENABLED === "1";
+}
+
+export async function readRenewal(client: Awaited<ReturnType<typeof userClient>>, student: string | null) {
+  if (!renewalInterfaceEnabled()) return { snapshot: null, unavailable: false };
+  const { data, error } = await client.rpc("cueva_membership_cycle_snapshot", { p_student: student });
+  if (error) return { snapshot: null, unavailable: error.code !== "PGRST202" };
+  return { snapshot: data as RenewalSnapshot | null, unavailable: false };
+}

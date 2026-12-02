@@ -5,6 +5,7 @@ import { BillingForm } from "@/components/payments/billing-form";
 import { DueDateManager } from "@/components/payments/due-date-manager";
 import { ThemePicker } from "@/components/theme/theme-picker";
 import { pesos, type Period, type Snapshot } from "@/lib/payments/money";
+import { readRenewal } from "@/lib/payments/membership";
 import { buenosAiresDate } from "@/lib/students/date";
 import { studentSearchFilter } from "@/lib/students/search";
 import { studentAdmin } from "@/lib/students/server";
@@ -22,12 +23,13 @@ const movementTimeFormatter = new Intl.DateTimeFormat("es-AR", {
   timeZone: "America/Argentina/Buenos_Aires",
 });
 
-function PeriodCard({ period, studentId, actorId, today, month }: {
+function PeriodCard({ period, studentId, actorId, today, month, renewal }: {
   period: Period;
   studentId: string;
   actorId: string;
   today: string;
   month: string;
+  renewal: boolean;
 }) {
   const balance = BigInt(period.cents) - BigInt(period.paid);
   const overdue = balance > 0n && period.due_on < today;
@@ -36,7 +38,7 @@ function PeriodCard({ period, studentId, actorId, today, month }: {
   return (
     <article className="billing-panel billing-period-card" aria-labelledby={headingId}>
       <div className="billing-row">
-        <h3 id={headingId}>Período {period.month.slice(0, 7)}</h3>
+        <h3 id={headingId}>{renewal ? `Cuota del ${dateFormatter.format(new Date(period.due_on))}` : `Período ${period.month.slice(0, 7)}`}</h3>
         <span className="billing-status" data-state={balance <= 0n ? "paid" : overdue ? "overdue" : "pending"}>
           {balance <= 0n ? "Pagado" : overdue ? "Vencido" : "Pendiente"}
         </span>
@@ -113,7 +115,11 @@ export default async function Payments({ searchParams }: {
 
   const students = await query;
   const selectedStudent = student ? students.data?.[0] : undefined;
-  const snapshot = await client.rpc("cueva_billing_snapshot", { student });
+  const [snapshot, renewal] = await Promise.all([
+    client.rpc("cueva_billing_snapshot", { student }),
+    student ? readRenewal(client, student) : Promise.resolve({ snapshot: null, unavailable: false }),
+  ]);
+  const cycle = renewal.snapshot;
   const data = snapshot.data as Snapshot | null;
   const today = buenosAiresDate();
   const month = today.slice(0, 7);
@@ -197,21 +203,41 @@ export default async function Payments({ searchParams }: {
                   </div>
                 </section>
 
+                {renewal.unavailable && <section className="billing-panel"><p role="status">No pudimos consultar la renovación.</p></section>}
+                {cycle && <section className="billing-panel" aria-labelledby="vigencia">
+                  <h2 id="vigencia">Vigencia y renovación</h2>
+                  {cycle.state === "review_required" ? <p>El historial requiere conciliación antes de abrir otra cuota.</p> : <>
+                    <p>Vencimiento confirmado {cycle.expires_on ? <time dateTime={cycle.expires_on}>{cycle.expires_on}</time> : "—"}</p>
+                    {!dueDatesView && cycle.enabled && cycle.state === "offered" &&
+                      <details><summary>Registrar pago en efectivo</summary>
+                        <p>{cycle.balance ? `Saldo ${pesos(cycle.balance)}` : cycle.price ? `Importe ${pesos(cycle.price)}` : ""}</p>
+                        <BillingForm key={cycle.expected_previous ?? "first"} kind="renewal_cash" studentId={student}
+                          previous={cycle.expected_previous ?? null} month={month} today={today} actorId={user.id}/>
+                      </details>}
+                    {cycle.enabled && cycle.covered_period_id && cycle.expires_on && cycle.state === "offered" &&
+                      <details><summary>Corregir vencimiento</summary>
+                        <BillingForm kind="renewal_due" studentId={student} periodId={cycle.covered_period_id}
+                          expectedDue={cycle.expires_on} month={month} today={today} actorId={user.id}/>
+                      </details>}
+                  </>}
+                </section>}
+
                 {!dueDatesView && (
                   <section className="billing-periods" aria-labelledby="billing-periods-heading">
                     <h2 id="billing-periods-heading">Períodos y pagos</h2>
                     {data.periods.length ? (
                       data.periods.map(period => (
-                        <PeriodCard key={period.id} period={period} studentId={student} actorId={user.id} today={today} month={month} />
+                        <PeriodCard key={period.id} period={period} studentId={student} actorId={user.id} today={today} month={month}
+                          renewal={cycle?.history?.some(item => item.id === period.id) ?? false} />
                       ))
                     ) : <p className="billing-panel">Todavía no hay períodos creados para este alumno.</p>}
-                    <div className="billing-panel">
+                    {!cycle && !renewal.unavailable && <div className="billing-panel">
                       <BillingForm key={`period-${student}`} kind="period" studentId={student} month={month} today={today} actorId={user.id} />
-                    </div>
+                    </div>}
                   </section>
                 )}
 
-                {currentScheduleResult.error || nextScheduleResult.error || auditResult.error || attemptResult.error || !currentSchedule || !nextSchedule ? (
+                {!cycle && !renewal.unavailable && (currentScheduleResult.error || nextScheduleResult.error || auditResult.error || attemptResult.error || !currentSchedule || !nextSchedule ? (
                   <section className="billing-panel">
                     <h2>Vencimientos no disponibles</h2>
                     <p>No pudimos consultar el calendario individual y su historial.</p>
@@ -228,7 +254,7 @@ export default async function Payments({ searchParams }: {
                     history={dueHistory}
                     attempts={attemptResult.data ?? []}
                   />
-                )}
+                ))}
               </>
             ) : (
               <section className="billing-panel billing-student-search" aria-labelledby="billing-search-heading">

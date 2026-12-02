@@ -146,3 +146,17 @@ Se agrega evidencia asociada a la liquidación, sin reescribir sus fechas ni
 el importe. El nuevo ciclo toma el vencimiento corregido y su día ancla.
 Los casos con sucesor ya abierto requieren conciliación antes de corregir.
 Las anulaciones conservan la lógica de reapertura y revisión de B1.
+
+## FIN-001C — Paneles y primer comprobante
+
+La interfaz se habilita de forma separada con `CUEVA_MEMBERSHIP_RENEWAL_ENABLED=1`.
+El control privado decide si se pueden abrir cuotas y corregir vigencias. En
+modo de preparación, la aplicación anterior sigue usando la modalidad calendario.
+El panel de administración calcula sus indicadores sobre alumnos activos y
+vencimientos confirmados. Alumnos enlaza al historial de movimientos y a la
+corrección de vigencia en Pagos. La presentación de un comprobante abre la
+primera cuota cuando hace falta y luego sigue el flujo de Storage privado.
+
+La prueba `tests/e2e/membership-renewal.integration.mjs` se ejecuta en el
+stack aislado fresh. Usa Auth, Storage, Supabase y la interfaz real para la
+primera presentación, aprobación parcial, efectivo, reenvío y navegación.

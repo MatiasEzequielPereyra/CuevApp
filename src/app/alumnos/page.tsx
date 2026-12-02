@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { readRenewal, type RenewalSnapshot } from "@/lib/payments/membership";
 import { AdminShell } from "@/components/dashboard/admin-dashboard";
 import { BrandMark } from "@/components/brand/brand-mark";
 import { DeleteStudentAction } from "@/components/students/delete-student-action";
@@ -93,7 +94,7 @@ function StudentList({ rows, q, withoutRoutine, filtered, filteredExtra, clearSe
   );
 }
 
-function StudentProfile({ student, overview, saved, invitationResult, invitationState, invitationError, invitationHasAccount, recoveryAllowed, recoveryResult, eligibility }: {
+function StudentProfile({ student, overview, saved, invitationResult, invitationState, invitationError, invitationHasAccount, recoveryAllowed, recoveryResult, eligibility, renewal }: {
   student: Student;
   overview: StudentOverview;
   saved: boolean;
@@ -104,8 +105,10 @@ function StudentProfile({ student, overview, saved, invitationResult, invitation
   recoveryAllowed: boolean;
   recoveryResult: string;
   eligibility: string;
+  renewal: RenewalSnapshot | null;
 }) {
   const { id, first_name, last_name, email, dni, joined_on, active } = student;
+  const lastPayment = renewal?.history?.map(item => item.last_paid_on).filter((date): date is string => !!date).sort().at(-1);
   return (
     <>
       {saved && <p className="students-feedback" role="status">Ficha guardada correctamente.</p>}
@@ -118,10 +121,16 @@ function StudentProfile({ student, overview, saved, invitationResult, invitation
         <h2 id="students-overview">Resumen del alumno</h2>
         <dl className="students-overview-grid">
           <div><dt>Estado administrativo</dt><dd><StudentStatus active={active} /></dd></div>
-          <div><dt>Cuota del mes</dt><dd>{quotaLabels[overview.quota]}</dd>{overview.balance !== null && <dd>Saldo: {pesos(overview.balance)}</dd>}{overview.dueOn && <dd>Vence: <time dateTime={overview.dueOn}>{overview.dueOn}</time></dd>}</div>
+          {renewal ? <>
+            <div><dt>Membresía</dt><dd>{renewal.state === "review_required" ? "Requiere conciliación" : !active ? "Inactiva" : renewal.days_remaining == null ? "Sin vigencia confirmada" : renewal.days_remaining < 0 ? "Vencida" : "Al día"}</dd></div>
+            <div><dt>Último pago</dt><dd>{lastPayment ? <time dateTime={lastPayment}>{lastPayment}</time> : "—"}</dd></div>
+            <div><dt>Próximo vencimiento</dt><dd>{renewal.expires_on ? <time dateTime={renewal.expires_on}>{renewal.expires_on}</time> : "—"}</dd></div>
+            <div><dt>Saldo</dt><dd>{renewal.balance ? pesos(renewal.balance) : "—"}</dd></div>
+          </> : <div><dt>Cuota del mes</dt><dd>{quotaLabels[overview.quota]}</dd>{overview.balance !== null && <dd>Saldo: {pesos(overview.balance)}</dd>}{overview.dueOn && <dd>Vence: <time dateTime={overview.dueOn}>{overview.dueOn}</time></dd>}</div>}
           <div><dt>Rutina</dt><dd>{routineLabels[overview.routine]}</dd></div>
           <div><dt>Acceso a CUEVA</dt><dd>{accessLabels[overview.access]}</dd></div>
         </dl>
+        {renewal && <Link className="students-action" href={`/pagos?alumno=${id}#vigencia`}>Ver historial y corregir vencimiento</Link>}
       </section>
       <section className="students-panel" aria-labelledby="students-details">
         <h2 id="students-details">Datos de la ficha</h2>
@@ -236,15 +245,16 @@ export default async function Students({ searchParams }: { searchParams: Promise
   } else if (isEdit && student) {
     content = <StudentForm key={student.id} student={student} defaultJoinedOn={buenosAiresDate()} />;
   } else if (isProfile) {
-    const [invitation, deletion] = await Promise.all([
+    const [invitation, deletion, renewal] = await Promise.all([
       client.from("cueva_student_invitations").select("state,user_id").eq("student_id", student.id).maybeSingle(),
       client.rpc("cueva_delete_empty_student", { p_student: student.id, p_expected_email: student.email, p_confirm: false }),
+      readRenewal(client, student.id),
     ]);
     content = <StudentProfile student={student} overview={overviews.get(student.id) ?? unavailableOverview} saved={!!params.guardado} invitationResult={String(params.invitacion)}
       invitationState={invitation.data?.state} invitationError={!!invitation.error}
       invitationHasAccount={!!invitation.data?.user_id} recoveryAllowed={!productConfig()?.ownerOnly}
       recoveryResult={typeof params.recuperacion === "string" ? params.recuperacion : ""}
-      eligibility={deletion.error ? "unavailable" : String(deletion.data ?? "unavailable")} />;
+      eligibility={deletion.error ? "unavailable" : String(deletion.data ?? "unavailable")} renewal={renewal.snapshot} />;
   } else if (id) {
     content = <section className="students-panel students-result"><h2>No se encontró la ficha</h2></section>;
   } else {
