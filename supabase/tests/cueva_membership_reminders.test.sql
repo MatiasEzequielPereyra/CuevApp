@@ -1,5 +1,5 @@
 begin;
-select plan(17);
+select plan(18);
 
 create temp table membership_notice_fixture as
 select offsets.days,gen_random_uuid() as student,gen_random_uuid() as member,
@@ -97,6 +97,14 @@ select results_eq($$select n.cancellation_reason from public.cueva_notifications
   $$values ('renewal_receipt_pending'::text),('renewal_no_longer_due'::text)$$,
   'cancellation records the actual financial reason');
 select is(public.cueva_prepare_membership_reminders(),0,'pending receipt and confirmed renewal cannot be requeued');
+reset role;
+insert into public.cueva_notifications(period_id,reminder_days,due_on,scheduled_at,membership_due_on)
+select cycle,0,today,now()-interval '1 day',today-1 from membership_notice_fixture where days=-1;
+set local role service_role;
+do $$begin perform public.cueva_prepare_membership_reminders(); end$$;
+select is((select n.cancellation_reason from public.cueva_notifications n
+  join membership_notice_fixture f on f.cycle=n.period_id where f.days=-1 and n.reminder_days=0),
+  'due_date_passed','missed windows are closed without backfilling');
 reset role;
 update cueva_private.membership_rollout set paused=true where singleton;
 set local role service_role;

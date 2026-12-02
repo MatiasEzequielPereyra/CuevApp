@@ -60,6 +60,10 @@ begin
   if not cueva_private.membership_enabled() then return 0; end if;
   perform pg_advisory_xact_lock(903004001);
   local_day := (clock_timestamp() at time zone 'America/Argentina/Buenos_Aires')::date;
+  -- Close missed windows even when no worker ever claimed their deliveries.
+  perform 1 from public.cueva_notifications n
+  cross join lateral cueva_private.guard_notification_period(n.id)
+  where n.membership_due_on is not null and n.status='pending' and n.due_on<=local_day;
   with candidates as (
     select coverage.period_id,coverage.expires_on,offsets.days,
       (local_day + settings.send_time) at time zone 'America/Argentina/Buenos_Aires' as scheduled_at

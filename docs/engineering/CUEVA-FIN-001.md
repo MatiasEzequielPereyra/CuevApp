@@ -214,7 +214,8 @@ separada, es el siguiente.
    por nombres y contenido cuando los identificadores del historial hospedado
    difieran de Git. Confirmar la unicidad calendario, las referencias por
    UUID y las dependencias de recibos, Auth y notificaciones.
-2. Aplicar exclusivamente `20261201160000_cueva_membership_cycles.sql`,
+2. Aplicar exclusivamente `20261201130000_cueva_membership_cycle_rules.sql`,
+   `20261201160000_cueva_membership_cycles.sql`,
    `20261202121915_cueva_membership_financial_operations.sql`,
    `20261202123909_cueva_membership_expiry_reminders.sql` y
    `20261202124402_cueva_membership_legacy_transition.sql` en ese orden.
