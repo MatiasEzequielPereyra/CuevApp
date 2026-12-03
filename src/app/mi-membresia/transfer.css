@@ -37,7 +37,6 @@
 }
 
 .transfer-dialog button,
-.transfer-return button,
 .transfer-copy button,
 .transfer-upload > summary,
 .transfer-preview .transfer-actions button,
@@ -57,18 +56,18 @@
   font-weight: 700;
   cursor: pointer;
 }
-.transfer-dialog button:hover, .transfer-return button:hover,
+.transfer-dialog button:hover,
 .transfer-copy button:hover, .transfer-upload > summary:hover,
 .transfer-preview .transfer-actions button:hover, .transfer-secondary:hover {
   border-color: var(--dash-accent);
   background: var(--dash-accent-soft);
 }
-button.transfer-primary, .transfer-dialog button.transfer-primary, .transfer-return button.transfer-primary {
+button.transfer-primary, .transfer-dialog button.transfer-primary {
   background: var(--student-action-bg);
   color: var(--student-action-ink);
   border-color: transparent;
 }
-button.transfer-primary:hover, .transfer-dialog button.transfer-primary:hover, .transfer-return button.transfer-primary:hover {
+button.transfer-primary:hover, .transfer-dialog button.transfer-primary:hover {
   background: var(--student-action-hover);
 }
 :is(.transfer-primary, .transfer-secondary):disabled { opacity: .65; cursor: wait; }
@@ -108,13 +107,13 @@ button.transfer-primary:hover, .transfer-dialog button.transfer-primary:hover, .
 .transfer-copy [role="status"] { grid-column: 1 / -1; font-size: .8125rem; }
 .transfer-copy [role="status"]:empty { margin-top: -.25rem; }
 .transfer-feedback:empty { height: 0; margin-top: -.75rem; }
-.transfer-return { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-.transfer-return > p { flex-basis: 100%; }
+.transfer-bank-details { display: grid; gap: .75rem; margin-block-start: .75rem; }
+.transfer-bank-details > a { text-decoration: none; }
 .transfer-upload > summary { list-style: none; }
 .transfer-upload > summary::-webkit-details-marker { display: none; }
 .transfer-upload > summary::after { content: "▾"; margin-inline-start: .65rem; }
 .transfer-upload[open] > summary::after { rotate: 180deg; }
-.transfer-upload .receipt-form { margin-top: .75rem; }
+.transfer-receipt .receipt-form { margin-top: .75rem; }
 .transfer-preview { min-width: 0; overflow-wrap: anywhere; }
 .transfer-preview img { display: block; width: 100%; height: auto; max-height: 20rem; object-fit: contain; }
 .transfer-preview iframe { width: 100%; min-height: 15rem; border: 0; }

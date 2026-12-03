@@ -5,7 +5,7 @@ import { BillingForm } from "@/components/payments/billing-form";
 import { DueDateManager } from "@/components/payments/due-date-manager";
 import { ThemePicker } from "@/components/theme/theme-picker";
 import { pesos, type Period, type Snapshot } from "@/lib/payments/money";
-import { readRenewal, readTransition, type TransitionPreview } from "@/lib/payments/membership";
+import { readRenewal, readTransition, renewalInterfaceEnabled, type TransitionPreview, type UpcomingDue } from "@/lib/payments/membership";
 import { buenosAiresDate } from "@/lib/students/date";
 import { studentSearchFilter } from "@/lib/students/search";
 import { studentAdmin } from "@/lib/students/server";
@@ -118,9 +118,45 @@ export default async function Payments({ searchParams }: {
   const params = await searchParams;
   const student = typeof params.alumno === "string" && /^[0-9a-f-]{36}$/i.test(params.alumno) ? params.alumno : null;
   const dueDatesView = params.vista === "vencimientos";
-  const viewHref = dueDatesView ? "/pagos?vista=vencimientos" : "/pagos";
+  const upcomingView = dueDatesView && params.filtro === "proximos";
+  const viewHref = dueDatesView ? `/pagos?vista=vencimientos${upcomingView ? "&filtro=proximos" : ""}` : "/pagos";
   const studentHref = (id: string) => dueDatesView ? `${viewHref}&alumno=${id}` : `/pagos?alumno=${id}`;
   const q = typeof params.q === "string" ? params.q.slice(0, 100) : "";
+  const shell = {
+    displayName: user.email ?? "Cuenta CUEVA",
+    email: user.email ?? "",
+    role: "Administrador",
+    logo: <BrandMark size={42} />,
+    themePicker: <ThemePicker />,
+    active: dueDatesView ? "vencimientos" as const : "pagos" as const,
+  };
+
+  if (upcomingView && !student) {
+    const result = renewalInterfaceEnabled() ? await client.rpc("cueva_membership_upcoming_dues") : null;
+    const upcoming = result?.error ? null : result?.data as UpcomingDue[] | null | undefined;
+    return <AdminShell {...shell}>
+      <div className="billing-page">
+        <header className="billing-row billing-header">
+          <div><h1>Vencimientos</h1><p>Desde hoy hasta dentro de tres días, inclusive.</p></div>
+          <Link className="billing-action" href="/pagos?vista=vencimientos">Ver todos los alumnos</Link>
+        </header>
+        <section className="billing-panel" aria-labelledby="upcoming-dues">
+          <h2 id="upcoming-dues">Próximos a vencer</h2>
+          {!upcoming ? <p>Los próximos vencimientos no están disponibles.</p>
+            : upcoming.length === 0 ? <p>No hay vencimientos en estos cuatro días.</p>
+              : <ul className="billing-results">{upcoming.map(item => (
+                <li key={item.id}>
+                  <Link href={studentHref(item.id)}>
+                    <strong>{item.last_name}, {item.first_name}</strong>
+                    <small>{item.kind === "first_due" ? "Primera cuota" : "Membresía"}</small>
+                    <time dateTime={item.due_on}>{dateFormatter.format(new Date(item.due_on))}</time>
+                  </Link>
+                </li>
+              ))}</ul>}
+        </section>
+      </div>
+    </AdminShell>;
+  }
 
   let query = client.from("cueva_students").select("id,first_name,last_name,active").order("last_name").limit(101);
   if (q) query = query.or(studentSearchFilter(q));
@@ -133,6 +169,11 @@ export default async function Payments({ searchParams }: {
     student ? readRenewal(client, student) : Promise.resolve({ snapshot: null, unavailable: false }),
   ]);
   const cycle = renewal.snapshot;
+  const firstDueRevision = cycle?.first_due_revision;
+  const canSetFirstDue = cycle?.enabled && cycle.active && typeof firstDueRevision === "number"
+    && (cycle.state === "open" ? !cycle.expected_previous && cycle.balance === cycle.price
+      : (cycle.state === "offered" || cycle.state === "price_missing") && !cycle.expected_previous);
+  const editableFirstDue = cycle?.first_due_on ?? (cycle?.state === "open" ? cycle.due_on : undefined);
   const transition = student && cycle?.state === "review_required" ? await readTransition(client, student) : null;
   const data = snapshot.data as Snapshot | null;
   const today = buenosAiresDate();
@@ -172,14 +213,7 @@ export default async function Payments({ searchParams }: {
   const dueHistory = auditResult.data ?? [];
 
   return (
-    <AdminShell
-      displayName={user.email ?? "Cuenta CUEVA"}
-      email={user.email ?? ""}
-      role="Administrador"
-      logo={<BrandMark size={42} />}
-      themePicker={<ThemePicker />}
-      active={dueDatesView ? "vencimientos" : "pagos"}
-    >
+    <AdminShell {...shell}>
       <div className="billing-page">
         <header className="billing-row billing-header">
           <div>
@@ -218,6 +252,28 @@ export default async function Payments({ searchParams }: {
                 </section>
 
                 {renewal.unavailable && <section className="billing-panel"><p role="status">No pudimos consultar la renovación.</p></section>}
+                {dueDatesView && cycle && (canSetFirstDue || !!cycle.first_due_history?.length)
+                  && <section className="billing-panel" aria-labelledby="first-due">
+                  <h2 id="first-due">Vencimiento de la primera cuota</h2>
+                  {canSetFirstDue && <>
+                      <p>{editableFirstDue ? <>Fecha límite vigente <time dateTime={editableFirstDue}>{dateFormatter.format(new Date(editableFirstDue))}</time></>
+                        : "Todavía no hay una fecha límite configurada."}</p>
+                      <p>La vigencia de la membresía comienza con el pago completo confirmado.</p>
+                      <BillingForm kind="renewal_first_due" studentId={student} month={month} today={today} actorId={user.id}
+                        expectedRevision={firstDueRevision} {...(editableFirstDue ? { expectedDue: editableFirstDue } : {})}/>
+                    </>}
+                  {!!cycle.first_due_history?.length && <details className="billing-period-history">
+                    <summary className="billing-text-action">Historial de la primera cuota</summary>
+                    <ol className="billing-movements">
+                      {cycle.first_due_history.map(entry => <li key={entry.revision}>
+                        <strong><time dateTime={entry.due_on}>{dateFormatter.format(new Date(entry.due_on))}</time></strong>
+                        {entry.previous_due && <p>Antes: <time dateTime={entry.previous_due}>{dateFormatter.format(new Date(entry.previous_due))}</time></p>}
+                        <p>{entry.reason}</p>
+                        <time dateTime={entry.recorded_at}>{movementTimeFormatter.format(new Date(entry.recorded_at))}</time>
+                      </li>)}
+                    </ol>
+                  </details>}
+                </section>}
                 {cycle && <section className="billing-panel" aria-labelledby="vigencia">
                   <h2 id="vigencia">Vigencia y renovación</h2>
                   {cycle.state === "review_required" ? <>

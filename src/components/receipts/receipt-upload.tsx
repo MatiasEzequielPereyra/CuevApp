@@ -23,13 +23,16 @@ export function ReceiptUpload({ period, expectedPrevious = null, owner, cents, d
   const [preview, setPreview] = useState<string | null>(null);
   const [binding, setBinding] = useState<TransferQuote | null>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const uploadSection = useRef<HTMLDetailsElement>(null);
+  const [uploadOpen, setUploadOpen] = useState(false);
   const previewHeading = useId();
   const fileHelp = useId();
 
   useEffect(() => {
     if (preview) return () => URL.revokeObjectURL(preview);
   }, [preview]);
+  useEffect(() => {
+    if (uploadOpen) picker.current?.focus();
+  }, [uploadOpen]);
 
   function selectFile(next: File | null) {
     setFile(null);
@@ -88,6 +91,12 @@ export function ReceiptUpload({ period, expectedPrevious = null, owner, cents, d
           throw new Error(prepared.message || "No pudimos preparar la cuota.");
         }
         openedPeriod.current = prepared.period;
+        if (binding) {
+          const current = await freshTransferQuote();
+          if (!current || transferFingerprint(current) !== transferFingerprint({ ...binding, period: prepared.period })) {
+            throw new Error("Cambió la cuota o el destino. Recargá Mi Membresía y revisá los datos antes de enviar.");
+          }
+        }
       }
       const payload = { expectedOwner: owner, id: operation.current, period: openedPeriod.current, extension: file.name.split(".").at(-1), type, size: file.size, hash };
       const request = async (action: "prepare" | "submit", uploadId?: string, id = payload.id) => {
@@ -174,22 +183,25 @@ export function ReceiptUpload({ period, expectedPrevious = null, owner, cents, d
   return <>
     <TransferPayment owner={owner}
       onReceipt={quote => {
-        if (quote) openedPeriod.current = quote.period;
+        if (busy.current || done) return;
+        if (file && binding && transferFingerprint(quote) !== transferFingerprint(binding)) {
+          if (picker.current) picker.current.value = "";
+          selectFile(null);
+        }
+        openedPeriod.current = quote.period;
         setBinding(quote);
-        if (uploadSection.current) uploadSection.current.open = true;
-        picker.current?.focus();
+        if (uploadOpen) picker.current?.focus();
+        setUploadOpen(true);
       }}
       onSharedFile={(shared, quote) => {
+        if (busy.current || done) return;
         openedPeriod.current = quote.period;
         setBinding(quote);
         selectFile(shared);
-        if (uploadSection.current) uploadSection.current.open = true;
-        picker.current?.focus();
+        if (uploadOpen) picker.current?.focus();
+        setUploadOpen(true);
       }}/>
-    <details className="transfer-upload" ref={uploadSection}>
-      <summary>Cargar comprobante</summary>
-      {form}
-    </details>
+    <div hidden={!uploadOpen} className="transfer-receipt">{form}</div>
   </>;
 }
 

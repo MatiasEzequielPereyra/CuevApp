@@ -61,10 +61,41 @@ try {
     values($1,$2,$3,'sent',$4,$5)`, [studentId, student.email, student.id, randomUUID(), admin.id]);
   await db.query("update cueva_private.membership_rollout set enabled=true where singleton");
   rolloutEnabled = true;
-  const { rows: [clock] } = await db.query("select to_char(now() at time zone 'America/Argentina/Buenos_Aires','YYYY-MM-DD') as today");
+  const { rows: [clock] } = await db.query(`select today::text as today,(today+11)::text as first,
+    (today+12)::text as second,(today+13)::text as third from
+    (select (now() at time zone 'America/Argentina/Buenos_Aires')::date as today) local_clock`);
   await db.query(`insert into public.cueva_prices(id,effective_month,cents,actor)
     values($1, date_trunc('month',$2::date)::date,10000,$3) on conflict(effective_month) do nothing`,
   [randomUUID(), clock.today, admin.id]);
+
+  phase = "first due date before opening a quota";
+  const duesPage = await admin.context.newPage();
+  await duesPage.setViewportSize({ width: 1440, height: 900 });
+  await duesPage.goto(origin + `/pagos?vista=vencimientos&alumno=${studentId}`);
+  await expect(duesPage.getByText("Todavía no hay una fecha límite configurada.")).toBeVisible();
+  await duesPage.getByLabel("Fecha límite de la primera cuota").fill(clock.first);
+  await duesPage.getByLabel("Motivo", { exact: true }).fill("Fecha acordada al ingreso");
+  await duesPage.getByRole("button", { name: "Guardar fecha límite" }).press("Enter");
+  await expect(duesPage.locator(`#first-due ~ p time[datetime="${clock.first}"]`)).toBeVisible();
+  const adjustments = [clock.second, clock.third].map(due => ({
+    op: randomUUID(), p: { kind: "renewal_first_due", student_id: studentId, expected_revision: 1, due, reason: "Reprogramación acordada" },
+  }));
+  assert.equal((await api(student.context, "/api/pagos", adjustments[0])).status(), 403);
+  const dueResponses = await Promise.all(adjustments.map(change => api(admin.context, "/api/pagos", change)));
+  assert.deepEqual(dueResponses.map(response => response.status()).sort(), [200, 409]);
+  const winning = adjustments[dueResponses.findIndex(response => response.ok())];
+  assert.equal((await api(admin.context, "/api/pagos", winning)).status(), 200);
+  const firstDue = winning.p.due;
+  const { rows: dueLedger } = await db.query(`select revision,due_on::text,actor from cueva_private.membership_first_due_versions
+    where student_id=$1 order by revision`, [studentId]);
+  assert.deepEqual(dueLedger, [{ revision: 1, due_on: clock.first, actor: admin.id }, { revision: 2, due_on: firstDue, actor: admin.id }]);
+  assert.equal((await db.query("select count(*) from public.cueva_periods where student_id=$1", [studentId])).rows[0].count, "0");
+  assert.equal((await db.query(`select count(*) from public.cueva_payments m join public.cueva_periods p on p.id=m.period_id
+    where p.student_id=$1`, [studentId])).rows[0].count, "0");
+  await duesPage.reload();
+  await duesPage.getByText("Historial de la primera cuota").click();
+  await expect(duesPage.getByText("Fecha acordada al ingreso")).toBeVisible();
+  await evidence(duesPage, "primera-cuota-admin");
 
   phase = "automatic first receipt";
   const page = await student.context.newPage();
@@ -73,6 +104,9 @@ try {
   await page.goto(origin + "/mi-membresia");
   await expect(page.getByRole("heading", { name: "Mi Membresía" })).toBeVisible();
   await expect(page.getByText("Sin vigencia confirmada")).toBeVisible();
+  await expect(page.getByText("Fecha límite de la primera cuota", { exact: true })).toBeVisible();
+  await expect(page.locator(`time[datetime="${firstDue}"]`)).toBeVisible();
+  await evidence(page, "primera-cuota-alumno");
   assert.equal((await memberRows()).length, 0, "reading a quote does not create a debt");
   await expect(page.getByRole("button", { name: "Pagar", exact: true })).toHaveCount(0);
   const destination = { version: 0, holder: "Titular de prueba", alias: "cueva.prueba",
@@ -134,6 +168,8 @@ try {
   await page.reload();
   const pay = page.getByRole("button", { name: "Pagar", exact: true });
   const dialog = page.getByRole("dialog", { name: "Pagar mi cuota" });
+  const showBankData = dialog.getByText("Ver datos para transferir", { exact: true });
+  const present = page.getByRole("button", { name: "Ya transferí · Cargar comprobante" });
   for (const [width, colorScheme] of [[360, "light"], [390, "dark"], [1440, "light"], [1440, "dark"]]) {
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ colorScheme });
@@ -141,7 +177,9 @@ try {
     await expect(page.locator("html")).toHaveAttribute("data-theme", colorScheme);
     await pay.focus();
     await pay.press("Enter");
-    await expect(dialog.getByRole("button", { name: "Abrir Mercado Pago" })).toHaveAccessibleDescription(/fuera de CUEVA/);
+    await showBankData.focus();
+    await showBankData.press("Enter");
+    await expect(dialog.getByRole("link", { name: "Abrir sitio web de Mercado Pago" })).toHaveAttribute("href", "https://www.mercadopago.com.ar/");
     await expect(dialog.getByRole("textbox", { name: "Alias", exact: true })).toHaveValue(destination.alias);
     const cbu = dialog.getByRole("textbox", { name: "CBU o CVU" });
     await expect(cbu).toHaveValue(destination.account);
@@ -158,18 +196,19 @@ try {
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await pay.press("Enter");
+  await showBankData.click();
   await student.context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const copy = dialog.getByRole("button", { name: "Copiar CBU o CVU" });
   await copy.focus();
   await copy.press("Enter");
   await expect(dialog.getByText("CBU o CVU copiado.")).toBeVisible();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), destination.account);
-  await dialog.getByRole("button", { name: "Transferir desde otro banco" }).click();
-  await expect(dialog.getByText("Volvé a CUEVA después de transferir.", { exact: false })).toBeVisible();
+  await expect(dialog.getByText("pegá el alias", { exact: false })).toBeVisible();
   await dialog.getByRole("button", { name: "Cerrar" }).click();
-  await expect(pay.or(page.getByRole("button", { name: "Volver a los datos de transferencia" }))).toBeFocused();
-  const reopen = page.getByRole("button", { name: "Volver a los datos de transferencia" });
-  const present = page.getByRole("button", { name: "Presentar comprobante" });
+  await expect(pay).toBeFocused();
+  await expect(present).toBeVisible();
+  await expect(page.getByText("Pendiente de aprobación", { exact: true })).toHaveCount(0);
+  assert.equal((await memberRows()).length, 0);
   for (const field of ["destination", "amount"]) {
     phase = `changed transfer ${field}`;
     if (field === "destination") {
@@ -181,18 +220,18 @@ try {
         await route.fulfill({ response: original, json: { ...quote, cents: String(BigInt(quote.cents) + 100n) } });
       });
     }
-    await reopen.click();
-    await expect(dialog.getByText("El recorrido anterior terminó.", { exact: false })).toBeVisible();
+    await pay.click();
+    await expect(dialog.getByText("Cambió la cuota, el importe o el destino.", { exact: false })).toBeVisible();
     await dialog.getByRole("button", { name: "Cerrar" }).click();
-    await expect(present).toHaveCount(0);
-    await expect(page.getByText("¿Ya realizaste la transferencia?", { exact: true })).toHaveCount(0);
+    await present.click();
+    await expect(page.getByText("Cambió la cuota, el importe o el destino.", { exact: false })).toBeVisible();
+    await expect(page.getByLabel("Archivo del comprobante")).toBeHidden();
     if (field === "amount") await page.unroute("**/api/transferencia");
     await pay.click();
-    await dialog.getByRole("button", { name: "Transferir desde otro banco" }).click();
-    await expect(dialog.getByText("Volvé a CUEVA después de transferir.", { exact: false })).toBeVisible();
+    await showBankData.click();
+    await expect(dialog.getByRole("textbox", { name: "Alias", exact: true })).toHaveValue("cueva.nueva");
     await dialog.getByRole("button", { name: "Cerrar" }).click();
   }
-  await page.getByRole("button", { name: "Cancelar recorrido" }).click();
   const image = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="420" height="245">
     <rect width="420" height="245" fill="white"/>
     <rect width="420" height="8" fill="#5955ed"/>
@@ -210,9 +249,8 @@ try {
   await db.query("insert into public.cueva_students(id,first_name,last_name,email,joined_on) values($1,'Alumno','Alterno',$2,current_date)", [otherStudent, other.email]);
   await db.query(`insert into public.cueva_student_invitations(student_id,email,user_id,state,lease,requested_by)
     values($1,$2,$3,'sent',$4,$5)`, [otherStudent, other.email, other.id, randomUUID(), admin.id]);
-  const manual = page.getByText("Cargar comprobante", { exact: true });
-  await manual.focus();
-  await manual.press("Enter");
+  await present.focus();
+  await present.press("Enter");
   await page.getByLabel("Archivo del comprobante").setInputFiles(file);
   await expect(page.getByRole("img", { name: "Vista previa del comprobante" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Revisá el comprobante" })).toContainText("Cuota con vencimiento");
@@ -220,11 +258,9 @@ try {
   await student.context.clearCookies();
   await student.context.addCookies(await other.context.cookies());
   assert.equal((await (await student.context.request.get(origin + "/api/transferencia")).json()).owner, other.id);
-  const [deniedOpen] = await Promise.all([
-    page.waitForResponse(response => response.url() === origin + "/api/membresia"),
-    page.getByRole("button", { name: "Enviar comprobante" }).click(),
-  ]);
-  assert.equal(deniedOpen.status(), 403);
+  await page.getByRole("button", { name: "Enviar comprobante" }).click();
+  await expect(page.getByText("Cambió la cuota o el destino.", { exact: false })).toBeVisible();
+  assert.equal((await api(other.context, "/api/membresia", { expectedOwner: student.id, previous: null })).status(), 403);
   const { rows: [blocked] } = await db.query(`select
     (select count(*)::integer from public.cueva_periods where student_id=any($1::uuid[])) as periods,
     (select count(*)::integer from cueva_private.receipt_uploads where actor=any($2::uuid[])) as reserves,
@@ -247,13 +283,7 @@ try {
   await student.context.addCookies(studentCookies);
   phase = "valid continuation and receipt";
   await page.reload();
-  await pay.click();
-  await dialog.getByRole("button", { name: "Transferir desde otro banco" }).click();
-  await expect(dialog.getByText("Volvé a CUEVA después de transferir.", { exact: false })).toBeVisible();
-  await dialog.getByRole("button", { name: "Cerrar" }).click();
-  await page.reload();
-  await expect(page.getByText("¿Ya realizaste la transferencia?", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Presentar comprobante" }).click();
+  await present.click();
   await expect(page.getByLabel("Archivo del comprobante")).toBeFocused();
   await page.getByLabel("Archivo del comprobante").setInputFiles(file);
   await expect(page.getByRole("img", { name: "Vista previa del comprobante" })).toBeVisible();
@@ -267,6 +297,31 @@ try {
   await evidence(page, "alumno-pendiente");
   const [quota] = await memberRows();
   assert.ok(quota?.period_id);
+  assert.equal((await db.query("select due_on::text from public.cueva_periods where id=$1", [quota.period_id])).rows[0].due_on, firstDue);
+  phase = "correct the first open unpaid period";
+  await duesPage.reload();
+  const openDue = duesPage.getByLabel("Fecha límite de la primera cuota");
+  await expect(openDue).toHaveValue(firstDue);
+  await openDue.fill(clock.today);
+  await duesPage.getByLabel("Motivo", { exact: true }).fill("Corrección de cuota impaga");
+  await duesPage.getByRole("button", { name: "Guardar fecha límite" }).click();
+  await expect(duesPage.locator(`#first-due ~ p time[datetime="${clock.today}"]`)).toBeVisible();
+  const stale = { op: randomUUID(), p: { ...winning.p, expected_revision: 2, due: clock.first } };
+  assert.equal((await api(admin.context, "/api/pagos", stale)).status(), 409);
+  const { rows: [corrected] } = await db.query(`select p.due_on::text,p.cents::text,v.previous_due::text,
+    (select count(*)::integer from public.cueva_payments where period_id=p.id) as payments,
+    (select count(*)::integer from cueva_private.membership_cycle_events where period_id=p.id) as events
+    from public.cueva_periods p join cueva_private.membership_first_due_versions v on v.period_id=p.id
+    where p.id=$1 and v.revision=3`, [quota.period_id]);
+  assert.deepEqual(corrected, { due_on: clock.today, cents: quota.cents, previous_due: firstDue, payments: 0, events: 0 });
+  await page.reload();
+  await expect(page.locator(`time[datetime="${clock.today}"]`).first()).toBeVisible();
+  await expect(page.getByText("Sin vigencia confirmada")).toBeVisible();
+  const upcomingUrl = origin + "/pagos?vista=vencimientos&filtro=proximos";
+  await duesPage.goto(upcomingUrl);
+  const openFirstRow = duesPage.getByRole("link", { name: /Sintético, Alumno/ });
+  await expect(openFirstRow).toContainText("Primera cuota");
+  await evidence(duesPage, "primera-cuota-impaga-en-listado");
   const { rows: [receipt] } = await db.query("select id,state,payment_id from public.cueva_payment_receipts where period_id=$1", [quota.period_id]);
   assert.ok(receipt?.state === "pending" && receipt.payment_id === null);
   assert.equal((await memberRows()).length, 1);
@@ -302,6 +357,8 @@ try {
   }
   assert.equal((await api(student.context, "/api/comprobantes/revisar", review)).status(), 403);
   assert.equal((await api(admin.context, "/api/comprobantes/revisar", review)).status(), 200);
+  const partialCorrection = { op: randomUUID(), p: { ...winning.p, expected_revision: 3, due: clock.first } };
+  assert.equal((await api(admin.context, "/api/pagos", partialCorrection)).status(), 409);
   await page.reload();
   await expect(page.getByText("Sin vigencia confirmada")).toBeVisible();
   const partialQuote = await student.context.request.get(origin + "/api/transferencia");
@@ -313,6 +370,8 @@ try {
   const { rows: [totals] } = await db.query(`select (select count(*) from public.cueva_payments where period_id=$1) as payments,
     (select count(*) from cueva_private.membership_cycle_events where period_id=$1 and kind='settled') as settlements`, [quota.period_id]);
   assert.deepEqual(totals, { payments: "2", settlements: "1" });
+  assert.equal((await db.query(`select starts_on::text from cueva_private.membership_cycle_events
+    where period_id=$1 and kind='settled'`, [quota.period_id])).rows[0].starts_on, clock.today);
   await page.reload();
   await expect(page.getByText("Sin vigencia confirmada")).toHaveCount(0);
   await expect(page.getByText("Próximo vencimiento")).toBeVisible();
@@ -337,17 +396,35 @@ try {
   await expect(aliasPage.locator("html")).toHaveAttribute("data-theme", "light");
   await aliasPage.getByRole("button", { name: "Pagar", exact: true }).click();
   const aliasDialog = aliasPage.getByRole("dialog", { name: "Pagar mi cuota" });
+  await aliasDialog.getByText("Ver datos para transferir", { exact: true }).click();
   await expect(aliasDialog.getByRole("textbox", { name: "Alias", exact: true })).toHaveValue("cueva.nueva");
   await expect(aliasDialog.getByRole("textbox", { name: "CBU o CVU" })).toHaveCount(0);
   await evidence(aliasPage, "solo-alias");
+  phase = "return from the simulated website without transferring";
   const bankUrl = "https://www.mercadopago.com.ar/";
-  await aliasPage.route(bankUrl, route => route.fulfill({ body: "Banco de prueba" }));
+  let webUnavailable = false;
+  await other.context.route(bankUrl, route => webUnavailable ? route.abort("failed")
+    : route.fulfill({ contentType: "text/html", body: "<h1>Banco de prueba</h1>" }));
+  const web = aliasDialog.getByRole("link", { name: "Abrir sitio web de Mercado Pago" });
+  const [openedWeb] = await Promise.all([other.context.waitForEvent("page"), web.click()]);
+  await openedWeb.getByRole("heading", { name: "Banco de prueba" }).waitFor();
+  await openedWeb.close();
+  await aliasPage.bringToFront();
+  phase = "failed website opening preserves the alias and manual receipt";
+  webUnavailable = true;
   await Promise.all([
-    aliasPage.waitForURL(bankUrl),
-    aliasDialog.getByRole("button", { name: "Abrir Mercado Pago" }).click(),
+    other.context.waitForEvent("requestfailed", { predicate: request => request.url() === bankUrl }),
+    web.click(),
   ]);
-  await aliasPage.goBack();
-  await aliasPage.getByRole("button", { name: "Presentar comprobante" }).click();
+  await expect(aliasDialog.getByText("Si el sitio no abre", { exact: false })).toBeVisible();
+  await expect(aliasDialog.getByRole("textbox", { name: "Alias", exact: true })).toHaveValue("cueva.nueva");
+  await aliasPage.bringToFront();
+  await aliasDialog.getByRole("button", { name: "Cerrar" }).click();
+  await expect(aliasPage.getByRole("button", { name: "Pagar", exact: true })).toBeFocused();
+  await expect(aliasPage.getByText("Pendiente de aprobación", { exact: true })).toHaveCount(0);
+  assert.equal((await db.query("select count(*) from public.cueva_payment_receipts where period_id=$1", [otherPeriod])).rows[0].count, "0");
+  phase = "manual alias-only receipt and rejection";
+  await aliasPage.getByRole("button", { name: "Ya transferí · Cargar comprobante" }).click();
   await aliasPage.getByLabel("Archivo del comprobante").setInputFiles(file);
   await expect(aliasPage.getByRole("img", { name: "Vista previa del comprobante" })).toBeVisible();
   await aliasPage.getByRole("button", { name: "Enviar comprobante" }).click();
@@ -412,7 +489,39 @@ try {
   phase = "roster across period months";
   await desk.goto(origin + "/alumnos?q=Hist%C3%B3rica");
   await expect(desk.getByText("Cuota: Al día", { exact: true })).toBeVisible();
-  console.log("PASS renewal: first private receipt, partial approval, one cash settlement, roles, responsive views and audited legacy adoption.");
+
+  phase = "dashboard and filtered upcoming list share the inclusive window";
+  const { rows: [window] } = await db.query(`select ($1::date-1)::text as yesterday,
+    ($1::date+3)::text as last,($1::date+4)::text as outside`, [clock.today]);
+  const { rows: [coverage] } = await db.query(`select expires_on::text from cueva_private.membership_cycle_events
+    where period_id=$1 and kind='settled'`, [quota.period_id]);
+  const moveCoverage = { op: randomUUID(), p: { kind: "renewal_due", period_id: quota.period_id, student_id: studentId,
+    expected_due: coverage.expires_on, due: window.last, reason: "Fecha de vigencia del caso de prueba" } };
+  assert.equal((await api(admin.context, "/api/pagos", moveCoverage)).status(), 200);
+  for (const [lastName, due] of [["Primero", clock.today], ["Anterior", window.yesterday],
+    ["Posterior", window.outside], ["Sinfecha", null]]) {
+    const id = randomUUID();
+    await db.query(`insert into public.cueva_students(id,first_name,last_name,email,joined_on)
+      values($1,'Caso',$2,$3,current_date)`, [id, lastName, `${id}@example.test`]);
+    if (due) assert.equal((await api(admin.context, "/api/pagos", { op: randomUUID(),
+      p: { kind: "renewal_first_due", student_id: id, expected_revision: 0, due, reason: "Ventana de prueba" },
+    })).status(), 200);
+  }
+  await desk.goto(origin + "/cuenta");
+  const soon = desk.getByRole("link", { name: /Próximos a vencer/ });
+  await expect(soon.locator("strong")).toHaveText("2");
+  await soon.click();
+  await expect(desk).toHaveURL(upcomingUrl);
+  const dueList = desk.getByRole("region", { name: "Próximos a vencer" });
+  await expect(dueList.getByRole("listitem")).toHaveCount(2);
+  await expect(dueList.getByRole("listitem").nth(0)).toContainText("Primero, Caso");
+  await expect(dueList.getByRole("listitem").nth(0)).toContainText("Primera cuota");
+  await expect(dueList.getByRole("listitem").nth(1)).toContainText("Sintético, Alumno");
+  await expect(dueList.getByRole("listitem").nth(1)).toContainText("Membresía");
+  const orderedDates = await dueList.locator("time").evaluateAll(nodes => nodes.map(node => node.getAttribute("datetime")));
+  assert.deepEqual(orderedDates, [clock.today, window.last]);
+  await evidence(desk, "proximos-vencimientos");
+  console.log("PASS renewal: first deadline CAS and audit before a quota, web exit and manual receipts, settlement, roles and legacy adoption.");
 } catch (error) {
   const databaseCode = typeof error?.code === "string" && /^[0-9A-Z]{5}$/.test(error.code) ? ` SQLSTATE ${error.code}.` : "";
   console.error(`FAIL membership renewal interface at ${phase}.${databaseCode} Sensitive diagnostics omitted.`);

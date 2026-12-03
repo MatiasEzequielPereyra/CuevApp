@@ -91,3 +91,45 @@ nueva. El comprobante sigue quedando pendiente hasta la revisión del gimnasio.
 Los controles del contrato usan pgTAP y la integración de navegador con
 Auth y Storage aislados. El banco se simula en el navegador. Compartir desde
 los menús de Android/iPhone físicos sigue pendiente.
+
+## Primera cuota y salida al banco
+
+En **Pagos → Vencimientos**, el administrador puede guardar la fecha límite
+y su motivo antes de abrir la primera cuota y mientras esa cuota siga abierta
+sin pagos registrados. Cada cambio queda en el historial con revisión, actor
+y fecha. Una revisión desactualizada se rechaza. Al corregir una cuota abierta
+se conserva el período, el importe y el saldo. La vigencia sigue comenzando
+en la fecha efectiva del pago completo.
+
+**Próximos a vencer** incluye el plazo configurado de la primera cuota
+pendiente y las vigencias confirmadas que terminan desde hoy hasta dentro de
+tres días, inclusive, en horario de Buenos Aires. La tarjeta y su listado
+usan la misma consulta. Cada alumno aparece una vez, por fecha más próxima.
+
+En **Pagar**, **Ver datos para transferir** muestra el titular, alias e
+importe. El CBU/CVU se muestra si está guardado. Abrir, cerrar, copiar y
+seguir un enlace son acciones de consulta. **Ya transferí · Cargar
+comprobante** abre el selector y verifica la cotización. La vista previa
+requiere una confirmación de envío y «Pendiente de aprobación» aparece
+cuando la presentación fue aceptada.
+
+**Abrir sitio web de Mercado Pago** abre el sitio oficial argentino en otra
+pestaña. Si falla, los datos se mantienen a mano para operar en la app
+bancaria. En la documentación consultada, los enlaces profundos se
+documentan para el retorno de Checkout y la autorización Wallet Connect.
+La apertura de la app instalada, el acceso directo a transferencias y la
+precarga de alias e importe siguen sin verificar en Android y iPhone
+físicos. [Documentación oficial de enlaces de retorno](https://www.mercadopago.com.ar/developers/es/docs/checkout-pro-preferences/mobile-integration/swift)
+· [Enlaces de autorización](https://www.mercadopago.com.ar/developers/es/docs/wallet-connect/configure-agreements)
+
+### Publicación del vencimiento de primera cuota
+
+1. Verificar la aplicación de FIN-001 y las migraciones de FIN-002. Aplicar
+   `20261203140958_cueva_first_membership_due.sql` y después
+   `20261203182255_cueva_upcoming_dues_and_open_first_due.sql`. La primera
+   crea el historial y la segunda conserva sus filas. Se mantienen las
+   firmas de lectura, apertura y guardado de vencimiento.
+2. Verificar permisos de la nueva escritura y que la migración conserve los
+   conteos de cuotas y pagos. Publicar luego el código de este cambio.
+3. En caso de reversión de aplicación, conservar el esquema y las revisiones
+   registradas. La apertura conserva la fecha que se hubiera configurado.

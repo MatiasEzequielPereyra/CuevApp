@@ -20,6 +20,9 @@ export type RenewalSnapshot = {
   price?: string | null;
   balance?: string | null;
   due_on?: string;
+  first_due_on?: string | null;
+  first_due_revision?: number | null;
+  first_due_history?: { revision: number; due_on: string; previous_due?: string | null; reason: string; recorded_at: string }[] | null;
   period_id?: string | null;
   expected_previous?: string | null;
   covered_period_id?: string | null;
@@ -31,6 +34,7 @@ export type RenewalSnapshot = {
 };
 
 export type RenewalMetrics = { current: number; expiring: number; overdue: number };
+export type UpcomingDue = { id: string; first_name: string; last_name: string; due_on: string; kind: "first_due" | "membership" };
 
 export type TransitionPreview = {
   state: "adoptable";

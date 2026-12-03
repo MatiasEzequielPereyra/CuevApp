@@ -62,7 +62,7 @@ function RenewalDetails({ data, owner, canTransfer }: { data: RenewalSnapshot; o
             <dt>{offered ? "Importe para renovar" : "Saldo pendiente"}</dt>
             <dd>{offered && data.price ? pesos(data.price) : data.balance ? pesos(data.balance) : "Sin cuota abierta"}</dd>
           </div>
-          {data.due_on && <div><dt>Vencimiento de la cuota</dt><dd><PaymentDate value={data.due_on}/></dd></div>}
+          {data.due_on && <div><dt>{data.first_due_on ? "Fecha límite de la primera cuota" : "Vencimiento de la cuota"}</dt><dd><PaymentDate value={data.due_on}/></dd></div>}
           {!offered && data.price && <div><dt>Importe original</dt><dd>{pesos(data.price)}</dd></div>}
         </dl>
         {offered && <p>La cuota de renovación todavía no está abierta.</p>}
