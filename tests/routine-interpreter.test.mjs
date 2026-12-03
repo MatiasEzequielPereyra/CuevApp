@@ -239,7 +239,7 @@ test("duplicate normalized canonical names require coach review", () => {
 
 
 test("builds a format-neutral IR with catalog identity and structured prescription", () => {
-  const source = "Día 1\\nA. Banco plano con barra 4x8 con 40kg descanso 90seg";
+  const source = "Día 1\nA. Banco plano con barra 4x8 con 40kg descanso 90seg";
   const ir = parseRoutineIntermediateRepresentation(source, catalog);
   const entry = ir.days[0].sections[0].entries[0];
 
@@ -264,7 +264,7 @@ test("keeps paired exercises as one entry and applies the shared prescription", 
     { id: "lateral", name: "Vuelos laterales" },
   ];
   const ir = parseRoutineIntermediateRepresentation(
-    "Día 1\\nA. Press militar + vuelos laterales 3x12",
+    "Día 1\nA. Press militar + vuelos laterales 3x12",
     pairedCatalog,
   );
   const entry = ir.days[0].sections[0].entries[0];
@@ -282,7 +282,7 @@ test("flags missing and ambiguous catalog matches without choosing or creating e
     { id: "bench-alt", name: "Press horizontal", aliases: ["banco plano con barra"] },
   ];
   const ir = parseRoutineIntermediateRepresentation(
-    "Día 1\\nA. Banco plano con barra 3x8\\nB. Ejercicio inventado 4x10",
+    "Día 1\nA. Banco plano con barra 3x8\nB. Ejercicio inventado 4x10",
     ambiguousCatalog,
   );
   const [ambiguous, missing] = ir.days[0].sections.map(section => section.entries[0]);
@@ -296,7 +296,7 @@ test("flags missing and ambiguous catalog matches without choosing or creating e
 
 test("maps weekly progressions to parsed prescriptions while preserving their wording", () => {
   const ir = parseRoutineIntermediateRepresentation(
-    "Día 1\\nA. Banco plano con barra\\nSEMANA 1 l 4x4\\nSEMANA 2 l 4x6",
+    "Día 1\nA. Banco plano con barra\nSEMANA 1 l 4x4\nSEMANA 2 l 4x6",
     catalog,
   );
   const entry = ir.days[0].sections[0].entries[0];
@@ -313,7 +313,7 @@ test("maps weekly progressions to parsed prescriptions while preserving their wo
 });
 
 test("preserves preamble and unclassified notes and requests coach review", () => {
-  const source = "Objetivo: fuerza\\nDía 1\\nRecordar movilidad de hombros";
+  const source = "Objetivo: fuerza\nDía 1\nRecordar movilidad de hombros";
   const ir = parseRoutineIntermediateRepresentation(source, catalog);
 
   assert.deepEqual(ir.preamble, ["Objetivo: fuerza"]);
@@ -325,7 +325,7 @@ test("preserves preamble and unclassified notes and requests coach review", () =
 
 test("keeps warm-up entries separate from lettered sections in the IR", () => {
   const ir = parseRoutineIntermediateRepresentation(
-    "Día 1\\nEec: movilidad de cadera l plancha 3x30seg\\nA. Banco plano con barra",
+    "Día 1\nEec: movilidad de cadera l plancha 3x30seg\nA. Banco plano con barra",
     catalog,
   );
 
