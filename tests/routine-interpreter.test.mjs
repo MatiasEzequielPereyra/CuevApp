@@ -438,3 +438,17 @@ test("resolves an exact catalog exercise prefix while retaining trailing coach c
   assert.equal(exercise.resolution.status === "matched" ? exercise.resolution.exerciseId : null, "bench");
   assert.match(ir.days[0].sections[0].entries[0].prescription.instructions, /controlando la bajada/);
 });
+
+
+test("preserves punctuation in catalog exercise names when stripping trailing cues", () => {
+  const hyphenatedCatalog = [{ id: "deadlift", name: "Peso muerto convencional" }];
+  const ir = parseRoutineIntermediateRepresentation(
+    "Día 1\nA. Peso-muerto convencional 4x8 controlando la bajada",
+    hyphenatedCatalog,
+  );
+  const exercise = ir.days[0].sections[0].entries[0].exercises[0];
+
+  assert.equal(exercise.sourceName, "Peso-muerto convencional");
+  assert.equal(exercise.resolution.status, "matched");
+  assert.equal(exercise.resolution.status === "matched" ? exercise.resolution.exerciseId : null, "deadlift");
+});
