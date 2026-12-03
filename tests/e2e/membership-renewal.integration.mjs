@@ -36,6 +36,14 @@ async function api(context, path, data) {
   return context.request.post(origin + path, { headers: { origin }, data });
 }
 
+async function evidence(page, name, target = page) {
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  if (MIGRATION_EVIDENCE) await target.screenshot({
+    path: join(MIGRATION_EVIDENCE, `fin002-ux-${name}.png`),
+    style: "nextjs-portal { display: none; }",
+  });
+}
+
 async function memberRows() {
   const { rows } = await db.query(`select c.period_id, p.cents, cueva_private.receipt_balance(p.id) as balance
     from cueva_private.membership_cycles c join public.cueva_periods p on p.id=c.period_id
@@ -73,7 +81,26 @@ try {
   assert.equal((await fetch(origin + "/api/transferencia")).status, 401);
   assert.equal((await api(student.context, "/api/transferencia", destination)).status(), 403);
   assert.equal((await api(admin.context, "/api/transferencia", { ...destination, alias: "invalido!" })).status(), 400);
-  assert.equal((await api(admin.context, "/api/transferencia", destination)).status(), 200);
+  assert.equal((await api(admin.context, "/api/transferencia", { ...destination, account: "123" })).status(), 400);
+  const accountPage = await admin.context.newPage();
+  await accountPage.setViewportSize({ width: 1440, height: 900 });
+  await accountPage.emulateMedia({ colorScheme: "light" });
+  await accountPage.goto(origin + "/mi-cuenta");
+  await expect(accountPage.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(accountPage.getByText("Transferencias deshabilitadas", { exact: true })).toBeVisible();
+  await expect(accountPage.getByText("Todavía no hay datos bancarios guardados.")).toBeVisible();
+  const editDestination = accountPage.locator('form[action="/api/transferencia"]');
+  await editDestination.getByLabel("Titular", { exact: true }).fill(destination.holder);
+  await editDestination.getByLabel("Alias", { exact: true }).fill(destination.alias);
+  await editDestination.getByRole("checkbox", { name: "Habilitar transferencias" }).check();
+  const saveDestination = editDestination.getByRole("button", { name: "Guardar datos de transferencia" });
+  await saveDestination.focus();
+  await saveDestination.press("Enter");
+  await expect(accountPage.getByText("Transferencias habilitadas", { exact: true })).toBeVisible();
+  const saved = accountPage.getByRole("region", { name: "Datos guardados" });
+  await expect(saved.getByRole("textbox", { name: "Alias", exact: true })).toHaveValue(destination.alias);
+  await expect(saved.getByRole("textbox", { name: "CBU o CVU" })).toHaveCount(0);
+  assert.equal((await db.query("select account from cueva_private.transfer_destination_versions where version=1")).rows[0].account, null);
   assert.equal((await api(admin.context, "/api/transferencia", destination)).status(), 409);
   const concurrent = await Promise.all([
     api(admin.context, "/api/transferencia", { ...destination, version: 1 }),
@@ -92,7 +119,7 @@ try {
   const settingsForm = settings.locator('form[action="/api/transferencia"]');
   await settingsForm.getByLabel("Titular", { exact: true }).fill("Otro titular sintético");
   await settingsForm.getByLabel("Alias", { exact: true }).fill("otro.alias.prueba");
-  await settingsForm.getByLabel("CBU o CVU", { exact: true }).fill("1".repeat(22));
+  await settingsForm.getByLabel("CBU o CVU (opcional)", { exact: true }).fill("1".repeat(22));
   const [native] = await Promise.all([
     settings.waitForNavigation(),
     settings.getByRole("button", { name: "Guardar datos de transferencia" }).click(),
@@ -106,12 +133,37 @@ try {
   phase = "transfer continuation";
   await page.reload();
   const pay = page.getByRole("button", { name: "Pagar", exact: true });
-  await pay.focus();
-  await pay.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Pagar mi cuota" });
-  await expect(dialog.getByRole("button", { name: "Abrir Mercado Pago" })).toBeVisible();
-  await expect(dialog.getByRole("textbox", { name: "Alias", exact: true })).toHaveValue(destination.alias);
-  if (MIGRATION_EVIDENCE) await page.screenshot({ path: join(MIGRATION_EVIDENCE, "fin002-modal-transferencia.png") });
+  for (const [width, colorScheme] of [[360, "light"], [390, "dark"], [1440, "light"], [1440, "dark"]]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ colorScheme });
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", colorScheme);
+    await pay.focus();
+    await pay.press("Enter");
+    await expect(dialog.getByRole("button", { name: "Abrir Mercado Pago" })).toHaveAccessibleDescription(/fuera de CUEVA/);
+    await expect(dialog.getByRole("textbox", { name: "Alias", exact: true })).toHaveValue(destination.alias);
+    const cbu = dialog.getByRole("textbox", { name: "CBU o CVU" });
+    await expect(cbu).toHaveValue(destination.account);
+    assert.equal(await cbu.evaluate(input => {
+      const style = getComputedStyle(input);
+      const drawing = document.createElement("canvas").getContext("2d");
+      drawing.font = `${style.fontSize} ${style.fontFamily}`;
+      return drawing.measureText(input.value).width <= input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    }), true, "all 22 digits fit in the visible input");
+    assert.equal(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth), true);
+    await evidence(page, `pagar-${width}-${colorScheme}`);
+    await page.keyboard.press("Escape");
+    await expect(pay).toBeFocused();
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await pay.press("Enter");
+  await student.context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const copy = dialog.getByRole("button", { name: "Copiar CBU o CVU" });
+  await copy.focus();
+  await copy.press("Enter");
+  await expect(dialog.getByText("CBU o CVU copiado.")).toBeVisible();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), destination.account);
   await dialog.getByRole("button", { name: "Transferir desde otro banco" }).click();
   await expect(dialog.getByText("Volvé a CUEVA después de transferir.", { exact: false })).toBeVisible();
   await dialog.getByRole("button", { name: "Cerrar" }).click();
@@ -133,7 +185,7 @@ try {
     await expect(dialog.getByText("El recorrido anterior terminó.", { exact: false })).toBeVisible();
     await dialog.getByRole("button", { name: "Cerrar" }).click();
     await expect(present).toHaveCount(0);
-    await expect(page.getByText("¿Ya realizaste la transferencia?")).toHaveCount(0);
+    await expect(page.getByText("¿Ya realizaste la transferencia?", { exact: true })).toHaveCount(0);
     if (field === "amount") await page.unroute("**/api/transferencia");
     await pay.click();
     await dialog.getByRole("button", { name: "Transferir desde otro banco" }).click();
@@ -141,7 +193,16 @@ try {
     await dialog.getByRole("button", { name: "Cerrar" }).click();
   }
   await page.getByRole("button", { name: "Cancelar recorrido" }).click();
-  const image = await sharp({ create: { width: 2, height: 2, channels: 3, background: "#5955ed" } }).png().toBuffer();
+  const image = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="420" height="245">
+    <rect width="420" height="245" fill="white"/>
+    <rect width="420" height="8" fill="#5955ed"/>
+    <g font-family="sans-serif" fill="#171720">
+      <text x="24" y="56" font-size="23" font-weight="700">Comprobante de prueba</text>
+      <text x="24" y="96" font-size="16">Transferencia simulada</text>
+      <text x="24" y="150" font-size="17">Destino ficticio para el laboratorio</text>
+      <text x="24" y="200" font-size="15">Sin valor de pago</text>
+    </g>
+  </svg>`)).png().toBuffer();
   const file = { name: "cuota.png", mimeType: "image/png", buffer: image };
   phase = "manual receipt after switching accounts";
   const other = await account("alumno");
@@ -149,9 +210,12 @@ try {
   await db.query("insert into public.cueva_students(id,first_name,last_name,email,joined_on) values($1,'Alumno','Alterno',$2,current_date)", [otherStudent, other.email]);
   await db.query(`insert into public.cueva_student_invitations(student_id,email,user_id,state,lease,requested_by)
     values($1,$2,$3,'sent',$4,$5)`, [otherStudent, other.email, other.id, randomUUID(), admin.id]);
-  await page.getByText("Cargar comprobante", { exact: true }).click();
+  const manual = page.getByText("Cargar comprobante", { exact: true });
+  await manual.focus();
+  await manual.press("Enter");
   await page.getByLabel("Archivo del comprobante").setInputFiles(file);
   await expect(page.getByRole("img", { name: "Vista previa del comprobante" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Revisá el comprobante" })).toContainText("Cuota con vencimiento");
   const studentCookies = await student.context.cookies();
   await student.context.clearCookies();
   await student.context.addCookies(await other.context.cookies());
@@ -188,16 +252,19 @@ try {
   await expect(dialog.getByText("Volvé a CUEVA después de transferir.", { exact: false })).toBeVisible();
   await dialog.getByRole("button", { name: "Cerrar" }).click();
   await page.reload();
-  await expect(page.getByText("¿Ya realizaste la transferencia?")).toBeVisible();
+  await expect(page.getByText("¿Ya realizaste la transferencia?", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Presentar comprobante" }).click();
+  await expect(page.getByLabel("Archivo del comprobante")).toBeFocused();
   await page.getByLabel("Archivo del comprobante").setInputFiles(file);
   await expect(page.getByRole("img", { name: "Vista previa del comprobante" })).toBeVisible();
   assert.equal((await memberRows()).length, 0, "preview does not create a debt");
+  await evidence(page, "alumno-vista-previa", page.getByRole("region", { name: "Revisá el comprobante" }));
   await page.getByRole("button", { name: "Enviar comprobante" }).click();
   await expect(page.getByRole("link", { name: "Abrir comprobante" })).toBeVisible();
+  await expect(page.getByText("Pendiente de aprobación", { exact: true })).toBeVisible();
   await expect(page.getByText("Sin vigencia confirmada")).toBeVisible();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "mobile viewport has no horizontal overflow");
-  if (MIGRATION_EVIDENCE) await page.screenshot({ path: join(MIGRATION_EVIDENCE, "fin-renovacion-movil.png"), fullPage: true });
+  await evidence(page, "alumno-pendiente");
   const [quota] = await memberRows();
   assert.ok(quota?.period_id);
   const { rows: [receipt] } = await db.query("select id,state,payment_id from public.cueva_payment_receipts where period_id=$1", [quota.period_id]);
@@ -212,6 +279,27 @@ try {
   const partial = (price / 200n) * 100n;
   assert.ok(partial > 0n && partial < price);
   const review = { id: receipt.id, operation: randomUUID(), action: "approve", amount: String(partial / 100n), date: clock.today, method: "transferencia" };
+  const queue = await admin.context.newPage();
+  for (const [width, colorScheme] of [[390, "dark"], [1440, "light"]]) {
+    await queue.setViewportSize({ width, height: 900 });
+    await queue.emulateMedia({ colorScheme });
+    await queue.goto(origin + "/pagos/comprobantes");
+    await expect(queue.locator("html")).toHaveAttribute("data-theme", colorScheme);
+    const card = queue.getByRole("article").filter({ has: queue.getByRole("heading", { name: "Alumno Sintético" }) });
+    await expect(card.getByText("Saldo vigente")).toBeVisible();
+    const decide = card.getByText("Revisar comprobante", { exact: true });
+    await decide.focus();
+    await decide.press("Enter");
+    await expect(card.getByLabel("Decisión")).toBeVisible();
+    await evidence(queue, `revision-${width}-${colorScheme}`);
+    const open = card.getByRole("button", { name: "Ver comprobante" });
+    await open.focus();
+    await open.press("Enter");
+    await expect(queue.getByRole("img", { name: "Comprobante de pago" })).toBeVisible();
+    if (width === 1440) await evidence(queue, "admin-archivo");
+    await queue.keyboard.press("Escape");
+    await expect(open).toBeFocused();
+  }
   assert.equal((await api(student.context, "/api/comprobantes/revisar", review)).status(), 403);
   assert.equal((await api(admin.context, "/api/comprobantes/revisar", review)).status(), 200);
   await page.reload();
@@ -228,6 +316,50 @@ try {
   await page.reload();
   await expect(page.getByText("Sin vigencia confirmada")).toHaveCount(0);
   await expect(page.getByText("Próximo vencimiento")).toBeVisible();
+
+  phase = "remove CBU and complete alias-only receipt";
+  await accountPage.reload();
+  await expect(saved.getByRole("textbox", { name: "CBU o CVU" })).toHaveValue(destination.account);
+  await evidence(accountPage, "admin-destino");
+  await editDestination.getByLabel("CBU o CVU (opcional)").fill("");
+  await saveDestination.click();
+  await expect(saved.getByRole("textbox", { name: "CBU o CVU" })).toHaveCount(0);
+  await expect(accountPage.getByText("Transferencias habilitadas", { exact: true })).toBeVisible();
+  const { rows: versions } = await db.query("select version, account from cueva_private.transfer_destination_versions order by version");
+  assert.deepEqual(versions, [
+    { version: 1, account: null }, { version: 2, account: destination.account },
+    { version: 3, account: destination.account }, { version: 4, account: null },
+  ]);
+  const aliasPage = await other.context.newPage();
+  await aliasPage.setViewportSize({ width: 390, height: 844 });
+  await aliasPage.emulateMedia({ colorScheme: "light" });
+  await aliasPage.goto(origin + "/mi-membresia");
+  await expect(aliasPage.locator("html")).toHaveAttribute("data-theme", "light");
+  await aliasPage.getByRole("button", { name: "Pagar", exact: true }).click();
+  const aliasDialog = aliasPage.getByRole("dialog", { name: "Pagar mi cuota" });
+  await expect(aliasDialog.getByRole("textbox", { name: "Alias", exact: true })).toHaveValue("cueva.nueva");
+  await expect(aliasDialog.getByRole("textbox", { name: "CBU o CVU" })).toHaveCount(0);
+  await evidence(aliasPage, "solo-alias");
+  const bankUrl = "https://www.mercadopago.com.ar/";
+  await aliasPage.route(bankUrl, route => route.fulfill({ body: "Banco de prueba" }));
+  await Promise.all([
+    aliasPage.waitForURL(bankUrl),
+    aliasDialog.getByRole("button", { name: "Abrir Mercado Pago" }).click(),
+  ]);
+  await aliasPage.goBack();
+  await aliasPage.getByRole("button", { name: "Presentar comprobante" }).click();
+  await aliasPage.getByLabel("Archivo del comprobante").setInputFiles(file);
+  await expect(aliasPage.getByRole("img", { name: "Vista previa del comprobante" })).toBeVisible();
+  await aliasPage.getByRole("button", { name: "Enviar comprobante" }).click();
+  await expect(aliasPage.getByText("Pendiente de aprobación", { exact: true })).toBeVisible();
+  await queue.reload();
+  const aliasCard = queue.getByRole("article").filter({ has: queue.getByRole("heading", { name: "Alumno Alterno" }) });
+  await aliasCard.getByText("Revisar comprobante", { exact: true }).click();
+  await aliasCard.getByLabel("Decisión").selectOption("reject");
+  await aliasCard.getByLabel("Motivo visible para el alumno").fill("Comprobante de prueba");
+  await aliasCard.getByRole("button", { name: "Rechazar comprobante" }).click();
+  await expect(aliasCard).toHaveCount(0);
+  assert.equal((await db.query("select state from public.cueva_payment_receipts where period_id=$1", [otherPeriod])).rows[0].state, "rejected");
 
   phase = "admin pages";
   const desk = await admin.context.newPage();

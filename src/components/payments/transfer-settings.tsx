@@ -9,8 +9,17 @@ export function TransferSettings({ initial }: { initial: TransferDestination | n
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
   const busy = useRef(false);
-  return <section aria-labelledby="transfer-settings-heading">
-    <h3 id="transfer-settings-heading">Datos para recibir transferencias</h3>
+  return <section className="transfer-settings" aria-labelledby="transfer-settings-heading">
+    <div className="transfer-settings-header">
+      <h2 id="transfer-settings-heading">Datos para recibir transferencias</h2>
+      <span className="receiving-status" data-enabled={saved?.enabled === true}>
+        {saved?.enabled ? "Transferencias habilitadas" : "Transferencias deshabilitadas"}
+      </span>
+    </div>
+    {saved ? <section className="transfer-saved" aria-label="Datos guardados">
+      <h3>Datos guardados</h3>
+      <TransferFields key={saved.version} destination={saved}/>
+    </section> : <p>Todavía no hay datos bancarios guardados.</p>}
     <form className="student-form" method="post" action="/api/transferencia" onSubmit={async event => {
       event.preventDefault();
       if (busy.current) return;
@@ -36,14 +45,11 @@ export function TransferSettings({ initial }: { initial: TransferDestination | n
     }}>
       <label>Titular<input name="holder" required minLength={2} maxLength={120} defaultValue={initial?.holder}/></label>
       <label>Alias<input name="alias" required minLength={6} maxLength={20} autoCapitalize="none" spellCheck={false} defaultValue={initial?.alias}/></label>
-      <label>CBU o CVU<input name="account" required inputMode="numeric" pattern="[0-9]{22}" maxLength={22} defaultValue={initial?.account}/></label>
+      <label>CBU o CVU (opcional)<input name="account" inputMode="numeric" pattern="[0-9]{22}" maxLength={22} defaultValue={initial?.account ?? ""}/></label>
       <label>Entidad (opcional)<input name="institution" maxLength={100} defaultValue={initial?.institution ?? ""}/></label>
-      <label><input type="checkbox" name="enabled" defaultChecked={initial?.enabled}/> Habilitar transferencias</label>
+      <label className="transfer-toggle"><input type="checkbox" name="enabled" defaultChecked={initial?.enabled}/> Habilitar transferencias</label>
       <button disabled={pending}>Guardar datos de transferencia</button>
       <p role="status">{message}</p>
     </form>
-    {saved && <details><summary>Vista del alumno · {saved.enabled ? "Habilitada" : "Deshabilitada"}</summary>
-      <TransferFields key={saved.version} destination={saved}/>
-    </details>}
   </section>;
 }

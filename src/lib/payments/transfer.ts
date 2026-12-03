@@ -4,7 +4,7 @@ export type TransferDestination = {
   version: number;
   holder: string;
   alias: string;
-  account: string;
+  account: string | null;
   institution: string | null;
   enabled: boolean;
 };

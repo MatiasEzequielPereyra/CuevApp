@@ -105,11 +105,22 @@
 .receipts-card-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: start;
+  align-items: center;
   gap: 10px;
   padding-top: 15px;
   border-top: 1px solid var(--dash-border);
 }
+.receipts-balance {
+  flex: 1 1 12rem;
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--dash-accent-soft);
+}
+.receipts-balance dt { color: var(--dash-muted); font-size: .8125rem; }
+.receipts-balance dd { margin: 0; font-size: 1.25rem; font-weight: 750; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .receipts-action { min-height: 46px; }
 .receipts-action-primary {
   border-color: #5955ed;

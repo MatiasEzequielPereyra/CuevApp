@@ -47,26 +47,36 @@ function RenewalDetails({ data, owner, canTransfer }: { data: RenewalSnapshot; o
   const receipt = receipts.find(item => item.state === "pending") ?? receipts[0]
     ?? (!data.period_id ? history.find(cycle => cycle.id === data.covered_period_id)?.receipts?.[0] : undefined);
   const days = data.days_remaining;
+  const offered = data.state === "offered";
+  const canSubmit = data.active && data.enabled && (data.state === "open" || offered)
+    && !receipts.some(item => item.state === "pending");
   const state = data.state === "review_required" ? "Requiere conciliación"
     : !data.active ? "Inactiva" : days == null ? "Sin vigencia confirmada"
       : days < 0 ? "Vencida" : days <= 3 ? "Próxima a vencer" : "Al día";
   return <>
     <div className="membership-summary">
-      <section className="membership-card membership-current">
-        <h2>Tu cuota</h2>
-          <dl className="membership-details">
-            <div><dt>Importe de la cuota</dt><dd>{data.price ? pesos(data.price) : "Todavía no está disponible"}</dd></div>
-            <div><dt>Saldo pendiente</dt><dd>{data.balance ? pesos(data.balance) : "Sin cuota abierta"}</dd></div>
-            <div><dt>Comprobante</dt><dd>{receipt ? receiptState[receipt.state] : "Sin presentación"}</dd></div>
-          </dl>
-          {receipt && <a href={`/api/comprobantes?id=${receipt.id}`} target="_blank" rel="noopener noreferrer">Abrir comprobante</a>}
-          {receipt?.state === "pending" && <p>Comprobante enviado. Pendiente de aprobación. Tu membresía se actualizará cuando el gimnasio confirme el pago.</p>}
-          {!data.enabled && <p>La apertura de cuotas está pausada.</p>}
-          {data.active && data.enabled && (data.state === "open" || data.state === "offered")
-            && !receipts.some(item => item.state === "pending") &&
-            <ReceiptUpload key={`${owner}:${data.period_id ?? data.expected_previous ?? "first"}`}
-              period={data.period_id ?? null} expectedPrevious={data.expected_previous ?? null} owner={owner}
-              cents={transferAmount(data) ?? undefined} due={data.due_on} canTransfer={canTransfer}/>}
+      <section className="membership-card membership-current" aria-labelledby="renewal-title">
+        <h2 id="renewal-title">{offered ? "Cuota de renovación" : "Tu cuota"}</h2>
+        <dl className="membership-details membership-payment-facts">
+          <div className="membership-balance">
+            <dt>{offered ? "Importe para renovar" : "Saldo pendiente"}</dt>
+            <dd>{offered && data.price ? pesos(data.price) : data.balance ? pesos(data.balance) : "Sin cuota abierta"}</dd>
+          </div>
+          {data.due_on && <div><dt>Vencimiento de la cuota</dt><dd><PaymentDate value={data.due_on}/></dd></div>}
+          {!offered && data.price && <div><dt>Importe original</dt><dd>{pesos(data.price)}</dd></div>}
+        </dl>
+        {offered && <p>La cuota de renovación todavía no está abierta.</p>}
+        {!data.enabled && <p>La apertura de cuotas está pausada.</p>}
+        {canSubmit && <ReceiptUpload key={`${owner}:${data.period_id ?? data.expected_previous ?? "first"}`}
+          period={data.period_id ?? null} expectedPrevious={data.expected_previous ?? null} owner={owner}
+          cents={transferAmount(data) ?? undefined} due={data.due_on} canTransfer={canTransfer}/>}
+        {receipt && <div className="membership-records">
+          <strong className="student-status" data-status={receipt.state}>
+            {receipt.state === "pending" ? "Pendiente de aprobación" : receiptState[receipt.state]}
+          </strong>
+          {receipt.state === "pending" && <p>El gimnasio tiene que confirmar el pago para actualizar tu membresía.</p>}
+          <a className="student-text-link" href={`/api/comprobantes?id=${receipt.id}`} target="_blank" rel="noopener noreferrer">Abrir comprobante</a>
+        </div>}
       </section>
       <section className="membership-card membership-account">
         <h2>Estado de membresía</h2>
@@ -125,7 +135,7 @@ function PeriodDetails({ period, files, owner }: { period: MembershipPeriod; fil
       {!files.receipts.length && <p>Todavía no presentaste comprobantes para esta cuota.</p>}
       {!!files.receipts.length && <ul className="membership-payment-list">
         {files.receipts.map(receipt => <li key={receipt.id}>
-          <strong className="student-status" data-status={receipt.state}>{receiptState[receipt.state]}</strong>
+          <strong className="student-status" data-status={receipt.state}>{receipt.state === "pending" ? "Pendiente de aprobación" : receiptState[receipt.state]}</strong>
           <p>Presentado el <PaymentDate value={receipt.submitted_at}/></p>
           {receipt.resolved_at && <p>Resuelto el <PaymentDate value={receipt.resolved_at}/></p>}
           {receipt.rejection_reason && <p>Motivo del rechazo: {receipt.rejection_reason}</p>}
@@ -133,7 +143,7 @@ function PeriodDetails({ period, files, owner }: { period: MembershipPeriod; fil
         </li>)}
       </ul>}
       {BigInt(period.balance) > 0n && !files.receipts.some(receipt => receipt.state === "pending") &&
-        <ReceiptUpload key={`${owner}:${files.id}`} period={files.id} owner={owner}/>}
+        <ReceiptUpload key={`${owner}:${files.id}`} period={files.id} owner={owner} cents={period.balance} due={period.due_on}/>}
     </section>}
   </>;
 }

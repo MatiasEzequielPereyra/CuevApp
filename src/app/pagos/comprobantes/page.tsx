@@ -65,34 +65,40 @@ export default async function ReceiptQueue({ searchParams }: { searchParams: Pro
       </section> : <>
         {!rows.length && <section className="receipts-message"><p>{resolved ? "Todavía no hay comprobantes resueltos." : "No hay comprobantes pendientes."}</p></section>}
         {rows.length > 0 && <div className="receipts-list">
-          {rows.slice(0, pageSize).map(row => <article key={row.id} className="receipts-card">
-            <div className="receipts-card-header">
-              <div className="receipts-card-identity">
-                <h2>{row.student.first_name} {row.student.last_name}</h2>
-                <p>Período {row.period.month.slice(0, 7)}</p>
-              </div>
-              <span className="receipts-status" data-state={row.state}>{receiptState[row.state]}</span>
-            </div>
-            <div className="receipts-card-meta">
-              <p>Presentado el <time dateTime={row.submitted_at}>{submittedDate.format(new Date(row.submitted_at))}</time></p>
-              {row.resolved_at && <p>Resuelto el <time dateTime={row.resolved_at}>{submittedDate.format(new Date(row.resolved_at))}</time></p>}
-              {row.rejection_reason && <p>Motivo del rechazo: {row.rejection_reason}</p>}
-            </div>
-            <div className="receipts-card-actions">
-              <ReceiptPreview id={row.id} />
-              {row.state === "pending" && <details className="receipts-review">
-                <summary className="receipts-action receipts-action-primary">
-                  Revisar comprobante
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-                </summary>
-                <div className="receipts-review-panel">
-                  {balances.has(row.id) && <p>Saldo pendiente al consultar {pesos(balances.get(row.id)!)}</p>}
-                  <p>Verificá el dinero recibido en tu cuenta antes de aprobar.</p>
-                  <ReceiptReview id={row.id} today={buenosAiresDate()}/>
+          {rows.slice(0, pageSize).map(row => {
+            const balance = balances.get(row.id);
+            return <article key={row.id} className="receipts-card">
+              <div className="receipts-card-header">
+                <div className="receipts-card-identity">
+                  <h2>{row.student.first_name} {row.student.last_name}</h2>
+                  <p>Período {row.period.month.slice(0, 7)}</p>
                 </div>
-              </details>}
-            </div>
-          </article>)}
+                <span className="receipts-status" data-state={row.state}>{receiptState[row.state]}</span>
+              </div>
+              <div className="receipts-card-meta">
+                <p>Presentado el <time dateTime={row.submitted_at}>{submittedDate.format(new Date(row.submitted_at))}</time></p>
+                {row.resolved_at && <p>Resuelto el <time dateTime={row.resolved_at}>{submittedDate.format(new Date(row.resolved_at))}</time></p>}
+                {row.rejection_reason && <p>Motivo del rechazo: {row.rejection_reason}</p>}
+              </div>
+              <div className="receipts-card-actions">
+                {row.state === "pending" && <dl className="receipts-balance">
+                  <dt>Saldo vigente</dt>
+                  <dd>{balance === undefined ? "No disponible" : pesos(balance)}</dd>
+                </dl>}
+                <ReceiptPreview id={row.id} />
+                {row.state === "pending" && <details className="receipts-review">
+                  <summary className="receipts-action receipts-action-primary">
+                    Revisar comprobante
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                  </summary>
+                  <div className="receipts-review-panel">
+                    <p>Verificá el dinero recibido en tu cuenta antes de aprobar.</p>
+                    <ReceiptReview id={row.id} today={buenosAiresDate()}/>
+                  </div>
+                </details>}
+              </div>
+            </article>;
+          })}
         </div>}
         {(offset > 0 || rows.length > pageSize) && <nav className="receipts-pagination" aria-label="Páginas de comprobantes">
           {offset > 0 && <Link className="receipts-control" href={pageLink(Math.max(0, offset - pageSize))}>Página anterior</Link>}
