@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { pesos } from "@/lib/payments/money";
 import { transferFingerprint, type TransferQuote } from "@/lib/payments/transfer";
-import { CopyField, TransferFields } from "./transfer-fields";
+import { TransferFields } from "./transfer-fields";
 
 const intentLifetime = 2 * 60 * 60 * 1000;
 const mercadoPago = "https://www.mercadopago.com.ar/";
@@ -166,12 +165,13 @@ export function TransferPayment({ owner, onReceipt, onSharedFile }: {
   }
 
   return <>
-    <button ref={payButton} className="transfer-primary" type="button" disabled={pending} onClick={() => void open()}>
+    <button ref={payButton} className={returning ? "transfer-secondary" : "transfer-primary"} type="button"
+      aria-haspopup="dialog" disabled={pending} onClick={() => void open()}>
       {pending ? "Consultando cuota…" : returning ? "Volver a los datos de transferencia" : "Pagar"}
     </button>
     {returning && <div className="transfer-return">
-      <p><strong>¿Ya realizaste la transferencia?</strong></p>
-      <button type="button" onClick={async () => {
+      <p><strong>¿Ya realizaste la transferencia?</strong> Presentá el comprobante para que el gimnasio pueda revisar el pago.</p>
+      <button className="transfer-primary" type="button" onClick={async () => {
         const started = startedQuote.current;
         if (!started) return;
         try {
@@ -187,20 +187,25 @@ export function TransferPayment({ owner, onReceipt, onSharedFile }: {
       }}>Presentar comprobante</button>
       <button type="button" onClick={forget}>Cancelar recorrido</button>
     </div>}
-    <p role="status">{message}</p>
-    <dialog ref={dialog} className="transfer-dialog" aria-labelledby="transfer-title" onClose={() => payButton.current?.focus()}>
-      <h2 id="transfer-title">Pagar mi cuota</h2>
+    <p className="transfer-feedback" role="status">{message}</p>
+    <dialog ref={dialog} className="transfer-dialog" aria-labelledby="transfer-title" onClose={() => {
+      if (!dialog.current?.open) payButton.current?.focus();
+    }}>
+      <header className="transfer-dialog-header">
+        <h2 id="transfer-title">Pagar mi cuota</h2>
+        <button type="button" onClick={() => dialog.current?.close()}>Cerrar</button>
+      </header>
       {quote && <>
-        <p><strong>{pesos(quote.cents)}</strong></p>
-        <CopyField label="Importe en pesos" key={quote.cents} value={`${BigInt(quote.cents) / 100n},${String(BigInt(quote.cents) % 100n).padStart(2, "0")}`}/>
-        <TransferFields key={quote.destination.version} destination={quote.destination}/>
-        <p>Ingresá el alias y el importe en tu aplicación y verificá el titular antes de transferir.</p>
-        <button className="transfer-primary" type="button" disabled={pending} onClick={() => void begin(true)}>Abrir Mercado Pago</button>
-        <button type="button" disabled={pending} onClick={() => void begin(false)}>Transferir desde otro banco</button>
-        <p role="status">{message}</p>
-        {bank && <p>Volvé a CUEVA después de transferir. Guardá tu comprobante en Archivos o Galería para adjuntarlo.</p>}
+        <TransferFields key={`${quote.destination.version}:${quote.cents}`} destination={quote.destination}
+          amount={`${BigInt(quote.cents) / 100n},${String(BigInt(quote.cents) % 100n).padStart(2, "0")}`}/>
+        <p id="transfer-external-help">Verificá el titular antes de confirmar. La transferencia se completa en Mercado Pago o en tu banco, fuera de CUEVA.</p>
+        <div className="transfer-actions">
+          <button className="transfer-primary" aria-describedby="transfer-external-help" type="button" disabled={pending} onClick={() => void begin(true)}>Abrir Mercado Pago</button>
+          <button type="button" disabled={pending} onClick={() => void begin(false)}>Transferir desde otro banco</button>
+        </div>
+        <p className="transfer-feedback" role="status">{message}</p>
+        {bank && <p className="student-note" role="status">Volvé a CUEVA después de transferir. Guardá tu comprobante en Archivos o Galería para adjuntarlo.</p>}
       </>}
-      <button type="button" onClick={() => dialog.current?.close()}>Cerrar</button>
     </dialog>
   </>;
 }

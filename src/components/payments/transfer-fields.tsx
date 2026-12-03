@@ -1,14 +1,15 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { TransferDestination } from "@/lib/payments/transfer";
 
-export function CopyField({ label, value }: { label: string; value: string }) {
+function CopyField({ label, value }: { label: string; value: string }) {
   const input = useRef<HTMLInputElement>(null);
+  const id = useId();
   const [message, setMessage] = useState("");
   return <div className="transfer-copy">
-    <label>{label}<input ref={input} readOnly value={value} onFocus={event => event.currentTarget.select()} /></label>
-    <button type="button" onClick={async () => {
+    <label htmlFor={id}>{label}</label>
+    <button type="button" aria-label={`Copiar ${label.toLowerCase()}`} onClick={async () => {
       try {
         await navigator.clipboard.writeText(value);
         setMessage(`${label} copiado.`);
@@ -17,16 +18,20 @@ export function CopyField({ label, value }: { label: string; value: string }) {
         input.current?.select();
         setMessage("Mantené presionado el campo o usá el comando Copiar.");
       }
-    }}>Copiar {label.toLowerCase()}</button>
+    }}>Copiar</button>
+    <input id={id} ref={input} readOnly value={value} onFocus={event => event.currentTarget.select()}/>
     <span role="status">{message}</span>
   </div>;
 }
 
-export function TransferFields({ destination }: { destination: TransferDestination }) {
+export function TransferFields({ destination, amount }: { destination: TransferDestination; amount?: string }) {
   return <>
-    <p><strong>Titular</strong> {destination.holder}</p>
-    {destination.institution && <p><strong>Entidad</strong> {destination.institution}</p>}
+    <dl className="transfer-beneficiary">
+      <div><dt>Titular</dt><dd>{destination.holder}</dd></div>
+      {destination.institution && <div><dt>Entidad</dt><dd>{destination.institution}</dd></div>}
+    </dl>
     <CopyField label="Alias" value={destination.alias}/>
+    {amount && <CopyField label="Importe en pesos" value={amount}/>}
     {destination.account && <CopyField label="CBU o CVU" value={destination.account}/>}
   </>;
 }

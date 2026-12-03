@@ -116,10 +116,12 @@ for (const viewport of [360, 1440]) {
       await expect.poll(() => hoverTarget.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(resting);
 
       const summary = page.locator(".receipts-review > summary");
-      await summary.click();
+      await expect(page.locator(".receipts-balance")).toHaveText(/Saldo vigente\s*\$ 50/);
+      await summary.focus();
+      await summary.press("Enter");
       await expect(page.locator(".receipts-review")).toHaveAttribute("open", "");
       await expect(page.getByText("Formulario de revisión")).toBeVisible();
-      await expect(page.getByText("Saldo pendiente al consultar $ 50", { exact: true })).toBeVisible();
+      await expect(page.getByText("Saldo vigente", { exact: true })).toBeVisible();
       await summary.click();
       await expect(page.locator(".receipts-review")).not.toHaveAttribute("open");
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

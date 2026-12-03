@@ -59,3 +59,35 @@ habilitar solamente con datos verificados por el administrador. Deshabilitar
 desde Mi cuenta para retirar Pagar. Los pagos, comprobantes e historial
 versionado se conservan. Registrar el SHA, el resultado de CI y la vista previa
 en el PR.
+
+## CUEVA-FIN-002-UX
+
+Titular y alias son obligatorios. El CBU/CVU se puede agregar o quitar en
+Mi cuenta. Si queda vacío se guarda como `null`; si se carga debe contener
+22 dígitos. Cada guardado conserva la versión anterior y genera una versión
+nueva. El comprobante sigue quedando pendiente hasta la revisión del gimnasio.
+
+### Orden de aplicación
+
+1. Verificar que FIN-002 ya figure en el historial alojado y que la firma
+   `public.cueva_save_transfer_destination(integer,text,text,text,text,boolean)`
+   esté presente. Registrar el número de versiones y la versión vigente sin
+   copiar datos bancarios a la evidencia.
+2. Aplicar solamente `20261203124217_cueva_optional_transfer_account.sql`.
+   Confirmar que `account` admita NULL y conserve el CHECK de 22 dígitos,
+   que la firma y los permisos permanezcan y que la cantidad y la última
+   versión coincidan con el control anterior. El escritor actual sigue
+   aceptando el contrato de seis argumentos con un CBU/CVU válido.
+3. Publicar el código que admite y muestra destinos con alias solo. Luego
+   verificar la configuración vacía o vigente y habilitar o editar los datos
+   verificados desde Mi cuenta. La edición de destinos sin CBU/CVU empieza
+   después de publicar el código.
+4. Para revertir sólo la presentación, usar el commit de esta entrega que
+   incorpora el CBU/CVU opcional. Conserva compatibilidad con versiones sin
+   CBU/CVU. Si hace falta pausar transferencias, deshabilitarlas en Mi cuenta.
+   Conservar la migración y el historial de versiones, incluso si la versión
+   vigente fue deshabilitada.
+
+Los controles del contrato usan pgTAP y la integración de navegador con
+Auth y Storage aislados. El banco se simula en el navegador. Compartir desde
+los menús de Android/iPhone físicos sigue pendiente.

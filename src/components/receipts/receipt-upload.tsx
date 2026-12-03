@@ -25,6 +25,7 @@ export function ReceiptUpload({ period, expectedPrevious = null, owner, cents, d
   const picker = useRef<HTMLInputElement>(null);
   const uploadSection = useRef<HTMLDetailsElement>(null);
   const previewHeading = useId();
+  const fileHelp = useId();
 
   useEffect(() => {
     if (preview) return () => URL.revokeObjectURL(preview);
@@ -142,25 +143,29 @@ export function ReceiptUpload({ period, expectedPrevious = null, owner, cents, d
   }}>
     <label>Archivo del comprobante
       <input ref={picker} name="receipt" type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
-        disabled={pending || done} onChange={event => selectFile(event.target.files?.item(0) ?? null)}/>
+        aria-describedby={fileHelp} disabled={pending || done} onChange={event => selectFile(event.target.files?.item(0) ?? null)}/>
     </label>
-    <p>JPG, PNG o PDF de hasta 10 MB.</p>
+    <p id={fileHelp}>Elegí un JPG, PNG o PDF de hasta 10 MB desde Archivos o Galería.</p>
     {file && <section className="transfer-preview" aria-labelledby={previewHeading}>
       <h3 id={previewHeading}>Revisá el comprobante</h3>
       <p>{file.name}</p>
-      {expectedCents && <p>Importe esperado {pesos(expectedCents)}</p>}
-      {receiptDue && <p>Cuota con fecha <time dateTime={receiptDue}>{receiptDue}</time></p>}
-      {binding && <p>Titular {binding.destination.holder}</p>}
+      <dl className="transfer-beneficiary">
+        {receiptDue && <div><dt>Cuota con vencimiento</dt><dd><time dateTime={receiptDue}>{receiptDue.split("-").reverse().join("/")}</time></dd></div>}
+        {expectedCents && <div><dt>Importe esperado</dt><dd>{pesos(expectedCents)}</dd></div>}
+        {binding && <div><dt>Titular</dt><dd>{binding.destination.holder}</dd></div>}
+      </dl>
       {preview && (receiptType(file.name) === "application/pdf"
         ? <><iframe title="Vista previa del comprobante PDF" src={preview} sandbox=""/>
           <a href={preview} download={file.name}>Abrir PDF con el visor del dispositivo</a></>
         : <Image src={preview} alt="Vista previa del comprobante" unoptimized width={380} height={240}/>)}
-      <button type="button" disabled={pending} onClick={() => picker.current?.click()}>Cambiar archivo</button>
-      <button type="button" disabled={pending} onClick={() => {
-        if (picker.current) picker.current.value = "";
-        selectFile(null);
-        picker.current?.focus();
-      }}>Cancelar</button>
+      <div className="transfer-actions">
+        <button type="button" disabled={pending} onClick={() => picker.current?.click()}>Cambiar archivo</button>
+        <button type="button" disabled={pending} onClick={() => {
+          if (picker.current) picker.current.value = "";
+          selectFile(null);
+          picker.current?.focus();
+        }}>Cancelar</button>
+      </div>
     </section>}
     <button disabled={pending || done || !file}>{pending ? "Procesando comprobante" : canTransfer ? "Enviar comprobante" : "Presentar comprobante"}</button>
     {message && <p role="status">{message}</p>}
@@ -181,7 +186,10 @@ export function ReceiptUpload({ period, expectedPrevious = null, owner, cents, d
         if (uploadSection.current) uploadSection.current.open = true;
         picker.current?.focus();
       }}/>
-    <details ref={uploadSection}><summary>Cargar comprobante</summary>{form}</details>
+    <details className="transfer-upload" ref={uploadSection}>
+      <summary>Cargar comprobante</summary>
+      {form}
+    </details>
   </>;
 }
 
