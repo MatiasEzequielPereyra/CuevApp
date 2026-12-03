@@ -36,9 +36,12 @@ async function api(context, path, data) {
   return context.request.post(origin + path, { headers: { origin }, data });
 }
 
-async function evidence(page, name, options) {
+async function evidence(page, name, target = page) {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-  if (MIGRATION_EVIDENCE) await page.screenshot({ path: join(MIGRATION_EVIDENCE, `fin002-ux-${name}.png`), ...options });
+  if (MIGRATION_EVIDENCE) await target.screenshot({
+    path: join(MIGRATION_EVIDENCE, `fin002-ux-${name}.png`),
+    style: "nextjs-portal { display: none; }",
+  });
 }
 
 async function memberRows() {
@@ -83,6 +86,7 @@ try {
   await accountPage.setViewportSize({ width: 1440, height: 900 });
   await accountPage.emulateMedia({ colorScheme: "light" });
   await accountPage.goto(origin + "/mi-cuenta");
+  await expect(accountPage.locator("html")).toHaveAttribute("data-theme", "light");
   await expect(accountPage.getByText("Transferencias deshabilitadas", { exact: true })).toBeVisible();
   await expect(accountPage.getByText("Todavía no hay datos bancarios guardados.")).toBeVisible();
   const editDestination = accountPage.locator('form[action="/api/transferencia"]');
@@ -133,6 +137,8 @@ try {
   for (const [width, colorScheme] of [[360, "light"], [390, "dark"], [1440, "light"], [1440, "dark"]]) {
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ colorScheme });
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", colorScheme);
     await pay.focus();
     await pay.press("Enter");
     await expect(dialog.getByRole("button", { name: "Abrir Mercado Pago" })).toHaveAccessibleDescription(/fuera de CUEVA/);
@@ -252,13 +258,13 @@ try {
   await page.getByLabel("Archivo del comprobante").setInputFiles(file);
   await expect(page.getByRole("img", { name: "Vista previa del comprobante" })).toBeVisible();
   assert.equal((await memberRows()).length, 0, "preview does not create a debt");
-  await evidence(page, "alumno-vista-previa", { fullPage: true });
+  await evidence(page, "alumno-vista-previa", page.getByRole("region", { name: "Revisá el comprobante" }));
   await page.getByRole("button", { name: "Enviar comprobante" }).click();
   await expect(page.getByRole("link", { name: "Abrir comprobante" })).toBeVisible();
   await expect(page.getByText("Pendiente de aprobación", { exact: true })).toBeVisible();
   await expect(page.getByText("Sin vigencia confirmada")).toBeVisible();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "mobile viewport has no horizontal overflow");
-  await evidence(page, "alumno-pendiente", { fullPage: true });
+  await evidence(page, "alumno-pendiente");
   const [quota] = await memberRows();
   assert.ok(quota?.period_id);
   const { rows: [receipt] } = await db.query("select id,state,payment_id from public.cueva_payment_receipts where period_id=$1", [quota.period_id]);
@@ -278,6 +284,7 @@ try {
     await queue.setViewportSize({ width, height: 900 });
     await queue.emulateMedia({ colorScheme });
     await queue.goto(origin + "/pagos/comprobantes");
+    await expect(queue.locator("html")).toHaveAttribute("data-theme", colorScheme);
     const card = queue.getByRole("article").filter({ has: queue.getByRole("heading", { name: "Alumno Sintético" }) });
     await expect(card.getByText("Saldo vigente")).toBeVisible();
     const decide = card.getByText("Revisar comprobante", { exact: true });
@@ -313,7 +320,7 @@ try {
   phase = "remove CBU and complete alias-only receipt";
   await accountPage.reload();
   await expect(saved.getByRole("textbox", { name: "CBU o CVU" })).toHaveValue(destination.account);
-  await evidence(accountPage, "admin-destino", { fullPage: true });
+  await evidence(accountPage, "admin-destino");
   await editDestination.getByLabel("CBU o CVU (opcional)").fill("");
   await saveDestination.click();
   await expect(saved.getByRole("textbox", { name: "CBU o CVU" })).toHaveCount(0);
@@ -327,6 +334,7 @@ try {
   await aliasPage.setViewportSize({ width: 390, height: 844 });
   await aliasPage.emulateMedia({ colorScheme: "light" });
   await aliasPage.goto(origin + "/mi-membresia");
+  await expect(aliasPage.locator("html")).toHaveAttribute("data-theme", "light");
   await aliasPage.getByRole("button", { name: "Pagar", exact: true }).click();
   const aliasDialog = aliasPage.getByRole("dialog", { name: "Pagar mi cuota" });
   await expect(aliasDialog.getByRole("textbox", { name: "Alias", exact: true })).toHaveValue("cueva.nueva");
