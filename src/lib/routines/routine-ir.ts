@@ -63,11 +63,31 @@ function buildEntry(
     .split(/\s+\+\s+/)
     .map(name => name.trim())
     .filter(Boolean);
-  const exercises = exerciseNames.map(sourceName => ({
-    sourceName,
-    normalizedName: normalizeExerciseName(sourceName),
-    resolution: resolveExerciseReference(sourceName, catalog),
-  }));
+  const exercises = exerciseNames.map(instruction => {
+    // Prefer the longest exact catalog name/alias at the beginning of the
+    // instruction. This allows coach cues after an exercise name without
+    // fuzzy matching or discarding the original instruction text.
+    const normalizedInstruction = normalizeExerciseName(instruction);
+    const prefixes = catalog.flatMap(candidate => [
+      candidate.name,
+      ...(candidate.aliases ?? []),
+    ]).map(label => ({
+      label,
+      normalized: normalizeExerciseName(label),
+    })).filter(item => item.normalized && (
+      normalizedInstruction === item.normalized
+      || normalizedInstruction.startsWith(`${item.normalized} `)
+    )).sort((a, b) => b.normalized.length - a.normalized.length);
+    const selected = prefixes[0];
+    const sourceName = selected
+      ? instruction.split(/\s+/).slice(0, selected.normalized.split(" ").length).join(" ")
+      : instruction;
+    return {
+      sourceName,
+      normalizedName: normalizeExerciseName(sourceName),
+      resolution: resolveExerciseReference(sourceName, catalog),
+    };
+  });
   const progressions = entry.progressions.map(progression => ({
     week: progression.week,
     sourceText: progression.raw,
