@@ -237,7 +237,6 @@ test("duplicate normalized canonical names require coach review", () => {
 });
 
 
-import { parseRoutineIntermediateRepresentation } from "../src/lib/routines/routine-ir.ts";
 
 test("builds a format-neutral IR with catalog identity and structured prescription", () => {
   const source = "Día 1\\nA. Banco plano con barra 4x8 con 40kg descanso 90seg";
