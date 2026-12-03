@@ -79,7 +79,7 @@ function buildEntry(
       || normalizedInstruction.startsWith(`${item.normalized} `)
     )).sort((a, b) => b.normalized.length - a.normalized.length);
     const selected = prefixes[0];
-    const sourceWords = [...instruction.matchAll(/[\\p{L}\\p{N}]+/gu)];
+    const sourceWords = [...instruction.matchAll(/[\p{L}\p{N}]+/gu)];
     const matchedWordCount = selected?.normalized.split(" ").length ?? 0;
     const matchedEnd = matchedWordCount > 0
       ? (sourceWords[matchedWordCount - 1]?.index ?? -1) + (sourceWords[matchedWordCount - 1]?.[0].length ?? 0)
