@@ -17,6 +17,7 @@ const modules = {
   "next/image": 'exports.__esModule = true; exports.default = ({ unoptimized, ...props }) => require("react").createElement("img", props);',
   "@/lib/receipts/contracts": transpile("src/lib/receipts/contracts.ts"),
   "@/lib/payments/money": transpile("src/lib/payments/money.ts"),
+  "@/lib/payments/civil-date": transpile("src/lib/payments/civil-date.ts"),
   "@/lib/payments/transfer": transpile("src/lib/payments/transfer.ts"),
   "@/components/payments/transfer-payment": transpile("src/components/payments/transfer-payment.tsx"),
   "./transfer-fields": transpile("src/components/payments/transfer-fields.tsx"),
@@ -218,10 +219,16 @@ test("la bandeja envía importe, fecha real y medio, y muestra un cierre sin efe
   });
   await mount(page, "review");
   await page.getByLabel("Importe en pesos").fill("1234,50");
-  await page.getByLabel("Fecha real del pago").fill("2026-11-06");
+  const date = page.getByLabel("Fecha real del pago");
+  await date.fill("31/02/26");
   await page.getByLabel("Medio de pago").selectOption("otro");
   await page.getByLabel("Descripción del medio").fill("Billetera");
-  await page.getByRole("button", { name: "Confirmar y registrar pago" }).click();
+  const confirm = page.getByRole("button", { name: "Confirmar y registrar pago" });
+  await confirm.click();
+  await expect(page.getByRole("status")).toHaveText("Ingresá una fecha válida en formato DD/MM/AA.");
+  expect(requests).toHaveLength(0);
+  await date.fill("06/11/26");
+  await confirm.click();
   await expect(page.getByRole("status")).toHaveText("Sin efecto: período ya saldado");
   expect(requests).toEqual([expect.objectContaining({
     id, action: "approve", amount: "1234,50", date: "2026-11-06", method: "otro", detail: "Billetera",

@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { civilDateInput, parseCivilDate } from "@/lib/payments/civil-date";
 import { receiptPaymentMethods, receiptState, type Receipt } from "@/lib/receipts/contracts";
 
 export function ReceiptReview({ id, today }: { id: string; today: string }) {
@@ -17,6 +18,14 @@ export function ReceiptReview({ id, today }: { id: string; today: string }) {
   async function review(form: FormData) {
     if (busy.current || done) return;
     const data = Object.fromEntries(form);
+    if (action === "approve") {
+      try {
+        data.date = parseCivilDate(String(data.date ?? ""), { min: "1900-01-01", max: today });
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : "Ingresá una fecha válida.");
+        return;
+      }
+    }
     const payload = JSON.stringify({ ...data, id, action });
     if (operation.current?.payload !== payload) operation.current = { payload, id: crypto.randomUUID() };
     busy.current = true;
@@ -59,7 +68,7 @@ export function ReceiptReview({ id, today }: { id: string; today: string }) {
       </select></label>
       {action === "approve" ? <>
         <label>Importe en pesos<input name="amount" inputMode="decimal" required maxLength={13} /></label>
-        <label>Fecha real del pago<input name="date" type="date" required max={today} min="1900-01-01" /></label>
+        <label>Fecha real del pago (DD/MM/AA)<input name="date" {...civilDateInput()} /></label>
         <label>Medio de pago<select name="method" required value={method} onChange={event => setMethod(event.target.value)}>
           <option value="">Elegí un medio</option>
           {Object.entries(receiptPaymentMethods).map(([value, label]) => <option key={value} value={value}>{label}</option>)}

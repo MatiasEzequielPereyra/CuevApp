@@ -64,6 +64,7 @@ try {
   const { rows: [clock] } = await db.query(`select today::text as today,(today+11)::text as first,
     (today+12)::text as second,(today+13)::text as third from
     (select (now() at time zone 'America/Argentina/Buenos_Aires')::date as today) local_clock`);
+  const displayDate = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}`;
   await db.query(`insert into public.cueva_prices(id,effective_month,cents,actor)
     values($1, date_trunc('month',$2::date)::date,10000,$3) on conflict(effective_month) do nothing`,
   [randomUUID(), clock.today, admin.id]);
@@ -73,10 +74,10 @@ try {
   await duesPage.setViewportSize({ width: 1440, height: 900 });
   await duesPage.goto(origin + `/pagos?vista=vencimientos&alumno=${studentId}`);
   await expect(duesPage.getByText("Todavía no hay una fecha límite configurada.")).toBeVisible();
-  await duesPage.getByLabel("Fecha límite de la primera cuota").fill(clock.first);
+  await duesPage.getByLabel("Fecha límite de la primera cuota").fill(displayDate(clock.first));
   await duesPage.getByLabel("Motivo", { exact: true }).fill("Fecha acordada al ingreso");
   await duesPage.getByRole("button", { name: "Guardar fecha límite" }).press("Enter");
-  await expect(duesPage.locator(`#first-due ~ p time[datetime="${clock.first}"]`)).toBeVisible();
+  await expect(duesPage.locator(`#first-due ~ p time[datetime="${clock.first}"]`)).toHaveText(displayDate(clock.first));
   const adjustments = [clock.second, clock.third].map(due => ({
     op: randomUUID(), p: { kind: "renewal_first_due", student_id: studentId, expected_revision: 1, due, reason: "Reprogramación acordada" },
   }));
@@ -301,8 +302,8 @@ try {
   phase = "correct the first open unpaid period";
   await duesPage.reload();
   const openDue = duesPage.getByLabel("Fecha límite de la primera cuota");
-  await expect(openDue).toHaveValue(firstDue);
-  await openDue.fill(clock.today);
+  await expect(openDue).toHaveValue(displayDate(firstDue));
+  await openDue.fill(displayDate(clock.today));
   await duesPage.getByLabel("Motivo", { exact: true }).fill("Corrección de cuota impaga");
   await duesPage.getByRole("button", { name: "Guardar fecha límite" }).click();
   await expect(duesPage.locator(`#first-due ~ p time[datetime="${clock.today}"]`)).toBeVisible();

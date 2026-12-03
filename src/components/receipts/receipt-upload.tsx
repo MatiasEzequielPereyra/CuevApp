@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { maxReceiptBytes, receiptType } from "@/lib/receipts/contracts";
 import { pesos } from "@/lib/payments/money";
+import { formatCivilDate } from "@/lib/payments/civil-date";
 import { transferFingerprint, type TransferQuote } from "@/lib/payments/transfer";
 import { freshTransferQuote, TransferPayment } from "@/components/payments/transfer-payment";
 
@@ -159,7 +160,7 @@ export function ReceiptUpload({ period, expectedPrevious = null, owner, cents, d
       <h3 id={previewHeading}>Revisá el comprobante</h3>
       <p>{file.name}</p>
       <dl className="transfer-beneficiary">
-        {receiptDue && <div><dt>Cuota con vencimiento</dt><dd><time dateTime={receiptDue}>{receiptDue.split("-").reverse().join("/")}</time></dd></div>}
+        {receiptDue && <div><dt>Cuota con vencimiento</dt><dd><time dateTime={receiptDue}>{formatCivilDate(receiptDue)}</time></dd></div>}
         {expectedCents && <div><dt>Importe esperado</dt><dd>{pesos(expectedCents)}</dd></div>}
         {binding && <div><dt>Titular</dt><dd>{binding.destination.holder}</dd></div>}
       </dl>
