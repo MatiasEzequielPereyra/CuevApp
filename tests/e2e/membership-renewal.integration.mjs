@@ -376,23 +376,30 @@ try {
   await expect(aliasDialog.getByRole("textbox", { name: "Alias", exact: true })).toHaveValue("cueva.nueva");
   await expect(aliasDialog.getByRole("textbox", { name: "CBU o CVU" })).toHaveCount(0);
   await evidence(aliasPage, "solo-alias");
+  phase = "return from the simulated website without transferring";
   const bankUrl = "https://www.mercadopago.com.ar/";
-  await other.context.route(bankUrl, route => route.abort("failed"));
+  let webUnavailable = false;
+  await other.context.route(bankUrl, route => webUnavailable ? route.abort("failed")
+    : route.fulfill({ contentType: "text/html", body: "<h1>Banco de prueba</h1>" }));
   const web = aliasDialog.getByRole("link", { name: "Abrir sitio web de Mercado Pago" });
+  const [openedWeb] = await Promise.all([other.context.waitForEvent("page"), web.click()]);
+  await openedWeb.getByRole("heading", { name: "Banco de prueba" }).waitFor();
+  await openedWeb.close();
+  await aliasPage.bringToFront();
+  phase = "failed website opening preserves the alias and manual receipt";
+  webUnavailable = true;
   await Promise.all([
     other.context.waitForEvent("requestfailed", { predicate: request => request.url() === bankUrl }),
     web.click(),
   ]);
   await expect(aliasDialog.getByText("Si el sitio no abre", { exact: false })).toBeVisible();
-  await other.context.unroute(bankUrl);
-  await other.context.route(bankUrl, route => route.fulfill({ body: "Banco de prueba" }));
-  const [openedWeb] = await Promise.all([other.context.waitForEvent("page"), web.click()]);
-  await openedWeb.getByText("Banco de prueba").waitFor();
-  await openedWeb.close();
+  await expect(aliasDialog.getByRole("textbox", { name: "Alias", exact: true })).toHaveValue("cueva.nueva");
+  await aliasPage.bringToFront();
   await aliasDialog.getByRole("button", { name: "Cerrar" }).click();
   await expect(aliasPage.getByRole("button", { name: "Pagar", exact: true })).toBeFocused();
   await expect(aliasPage.getByText("Pendiente de aprobación", { exact: true })).toHaveCount(0);
   assert.equal((await db.query("select count(*) from public.cueva_payment_receipts where period_id=$1", [otherPeriod])).rows[0].count, "0");
+  phase = "manual alias-only receipt and rejection";
   await aliasPage.getByRole("button", { name: "Ya transferí · Cargar comprobante" }).click();
   await aliasPage.getByLabel("Archivo del comprobante").setInputFiles(file);
   await expect(aliasPage.getByRole("img", { name: "Vista previa del comprobante" })).toBeVisible();
