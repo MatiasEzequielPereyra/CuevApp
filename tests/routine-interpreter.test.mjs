@@ -234,3 +234,103 @@ test("duplicate normalized canonical names require coach review", () => {
     status: "ambiguous", exerciseId: null, matchedBy: null, candidateIds: ["a", "b"],
   });
 });
+
+
+import { parseRoutineIntermediateRepresentation } from "../src/lib/routines/routine-ir.ts";
+
+test("builds a format-neutral IR with catalog identity and structured prescription", () => {
+  const source = "Día 1\\nA. Banco plano con barra 4x8 con 40kg descanso 90seg";
+  const ir = parseRoutineIntermediateRepresentation(source, catalog);
+  const entry = ir.days[0].sections[0].entries[0];
+
+  assert.equal(ir.source, source);
+  assert.equal(entry.sourceText, "Banco plano con barra 4x8 con 40kg descanso 90seg");
+  assert.deepEqual(entry.exercises.map(item => ({
+    sourceName: item.sourceName,
+    exerciseId: item.resolution.status === "matched" ? item.resolution.exerciseId : null,
+  })), [{ sourceName: "Banco plano con barra", exerciseId: "bench" }]);
+  assert.equal(entry.prescription.sets, 4);
+  assert.equal(entry.prescription.reps, 8);
+  assert.deepEqual(entry.prescription.weight, { value: 40, unit: "kg" });
+  assert.deepEqual(entry.prescription.rest, { value: 90, unit: "seconds" });
+  assert.equal(entry.needsCoachReview, false);
+  assert.equal(ir.needsCoachReview, false);
+});
+
+test("keeps paired exercises as one entry and applies the shared prescription", () => {
+  const pairedCatalog = [
+    ...catalog,
+    { id: "military", name: "Press militar" },
+    { id: "lateral", name: "Vuelos laterales" },
+  ];
+  const ir = parseRoutineIntermediateRepresentation(
+    "Día 1\\nA. Press militar + vuelos laterales 3x12",
+    pairedCatalog,
+  );
+  const entry = ir.days[0].sections[0].entries[0];
+
+  assert.equal(entry.exercises.length, 2);
+  assert.deepEqual(entry.exercises.map(item => item.resolution.status), ["matched", "matched"]);
+  assert.equal(entry.prescription.sets, 3);
+  assert.equal(entry.prescription.reps, 12);
+  assert.equal(ir.needsCoachReview, false);
+});
+
+test("flags missing and ambiguous catalog matches without choosing or creating exercises", () => {
+  const ambiguousCatalog = [
+    ...catalog,
+    { id: "bench-alt", name: "Press horizontal", aliases: ["banco plano con barra"] },
+  ];
+  const ir = parseRoutineIntermediateRepresentation(
+    "Día 1\\nA. Banco plano con barra 3x8\\nB. Ejercicio inventado 4x10",
+    ambiguousCatalog,
+  );
+  const [ambiguous, missing] = ir.days[0].sections.map(section => section.entries[0]);
+
+  assert.equal(ambiguous.exercises[0].resolution.status, "ambiguous");
+  assert.equal(missing.exercises[0].resolution.status, "missing");
+  assert.equal(ambiguous.needsCoachReview, true);
+  assert.equal(missing.needsCoachReview, true);
+  assert.equal(ir.needsCoachReview, true);
+});
+
+test("maps weekly progressions to parsed prescriptions while preserving their wording", () => {
+  const ir = parseRoutineIntermediateRepresentation(
+    "Día 1\\nA. Banco plano con barra\\nSEMANA 1 l 4x4\\nSEMANA 2 l 4x6",
+    catalog,
+  );
+  const entry = ir.days[0].sections[0].entries[0];
+
+  assert.deepEqual(entry.progressions.map(item => ({
+    week: item.week,
+    sets: item.prescription.sets,
+    reps: item.prescription.reps,
+    sourceText: item.sourceText,
+  })), [
+    { week: 1, sets: 4, reps: 4, sourceText: "SEMANA 1 l 4x4" },
+    { week: 2, sets: 4, reps: 6, sourceText: "SEMANA 2 l 4x6" },
+  ]);
+});
+
+test("preserves preamble and unclassified notes and requests coach review", () => {
+  const source = "Objetivo: fuerza\\nDía 1\\nRecordar movilidad de hombros";
+  const ir = parseRoutineIntermediateRepresentation(source, catalog);
+
+  assert.deepEqual(ir.preamble, ["Objetivo: fuerza"]);
+  assert.deepEqual(ir.days[0].notes, ["Recordar movilidad de hombros"]);
+  assert.deepEqual(ir.unclassifiedText, ["Objetivo: fuerza", "Recordar movilidad de hombros"]);
+  assert.equal(ir.source, source);
+  assert.equal(ir.needsCoachReview, true);
+});
+
+test("keeps warm-up entries separate from lettered sections in the IR", () => {
+  const ir = parseRoutineIntermediateRepresentation(
+    "Día 1\\nEec: movilidad de cadera l plancha 3x30seg\\nA. Banco plano con barra",
+    catalog,
+  );
+
+  assert.equal(ir.days[0].warmup.length, 2);
+  assert.equal(ir.days[0].warmup[1].prescription.duration?.value, 30);
+  assert.equal(ir.days[0].warmup[1].prescription.sets, 3);
+  assert.equal(ir.days[0].sections[0].entries[0].exercises[0].resolution.status, "matched");
+});
