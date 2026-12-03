@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { PlanBuilder } from "@/components/routines/plan-builder";
 import { routineMentionsKey } from "@/lib/routines/mentions";
 import { TextRoutineEditor } from "@/components/routines/text-routine-editor";
@@ -18,10 +19,12 @@ const same = (a: Note, b: Note) => a.content === b.content && a.title === b.titl
   && routineMentionsKey(a.mentions) === routineMentionsKey(b.mentions)
   && planKey(a.plan) === planKey(b.plan);
 
-export function NoteEditor({ id, initial, template = false, templates = [], publication = null, exerciseTrackingModes = [] }: {
+export function NoteEditor({ id, initial, template = false, templates = [], publication = null, exerciseTrackingModes = [], studentName }: {
   id: string; initial: Note; template?: boolean; templates?: Template[]; publication?: Publication | null;
   exerciseTrackingModes?: { id: string; tracking_mode: "weight" | "time" }[];
+  studentName?: string;
 }) {
+  const router = useRouter();
   const workoutStudentId = template ? undefined : id;
   const normalizedInitial: Note = { ...initial, format: initial.format ?? "blocks", text_content: initial.text_content ?? "", mentions: initial.mentions ?? [] };
   const [local, setLocal] = useState(normalizedInitial);
@@ -31,6 +34,9 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
   const [remote, setRemote] = useState<Note | null>(null);
   const [published, setPublished] = useState(publication);
   const [publishing, setPublishing] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [selected, setSelected] = useState("");
   const [availableTemplates, setAvailableTemplates] = useState(templates);
   const [moreTemplates, setMoreTemplates] = useState(templates.length === 200);
@@ -39,6 +45,14 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
   const busy = useRef(false);
   const saveAttempt = useRef<{ revision: number; snapshot: Note; operation: string } | null>(null);
   const publishAttempt = useRef<{ revision: number; operation: string } | null>(null);
+  const deleteAttempt = useRef<{ revision: number; publication: string | null; operation: string } | null>(null);
+  const deleteDialog = useRef<HTMLDialogElement>(null);
+  const deleteTrigger = useRef<HTMLButtonElement>(null);
+  const cancelDelete = useRef<HTMLButtonElement>(null);
+  const editorHeading = useRef<HTMLHeadingElement>(null);
+  const deletionConfirmed = useRef(false);
+  const deleteTitle = useId();
+  const deleteDescription = useId();
   const labels: Record<Status, string> = { clean: "Sin cambios", dirty: "Cambios pendientes de guardar", saving: "Guardando…", saved: "Borrador guardado", error: "Error de guardado", conflict: "Conflicto entre versiones" };
   const unsaved = !same(local, saved);
   const hasUnpublishedChanges = local.content !== (published?.content ?? "")
@@ -56,7 +70,7 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
   }
 
   async function save() {
-    if (busy.current || status === "conflict" || same(current.current, saved)) return;
+    if (busy.current || deleteDialog.current?.open || status === "conflict" || same(current.current, saved)) return;
     if (template && !current.current.title?.trim()) { setStatus("error"); setMessage("Escribí un título para guardar la plantilla."); return; }
     busy.current = true;
     // Keep the exact snapshot, base revision and operation ID across ambiguous
@@ -82,6 +96,7 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
       const confirmed: Note = {
         content: result.note.block_content ?? snapshot.content,
         plan: result.note.plan, revision: result.note.revision,
+        retiredRevision: saved.retiredRevision ?? 0,
         format: result.note.format ?? snapshot.format ?? "blocks",
         text_content: result.note.text_content ?? snapshot.text_content ?? "",
         mentions: result.note.mentions ?? snapshot.mentions ?? [],
@@ -97,7 +112,7 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
   // One request at a time. Responses update only the confirmed base, never the
   // local text; edits made in flight are saved subsequently against that base.
   useEffect(() => {
-    if (status !== "dirty" || !unsaved) return;
+    if (status !== "dirty" || !unsaved || confirmingDelete) return;
     const timer = setTimeout(() => { void save(); }, 650);
     return () => clearTimeout(timer);
   });
@@ -123,6 +138,12 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
       const response = await fetch(`/api/rutinas?id=${id}&kind=${template ? "template" : "draft"}`, { cache: "no-store", signal: AbortSignal.timeout(15000) });
       const result = await response.json();
       if (!response.ok) { setMessage(result.message); return; }
+      if (!template && (result.note.retiredRevision ?? 0) > saved.revision) {
+        setRemote(null);
+        setStatus("conflict");
+        setMessage("Esta rutina fue eliminada. Volvé a Rutinas y abrí el editor para empezar otra.");
+        return;
+      }
       setRemote(result.note);
     } catch { setMessage("No pudimos consultar la revisión. Tu borrador se conserva."); }
     finally { busy.current = false; }
@@ -142,6 +163,50 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
     finally { busy.current = false; setPublishing(false); }
   }
 
+  async function retire() {
+    if (busy.current || !deleteDialog.current?.open) return;
+    busy.current = true;
+    setDeleting(true);
+    setDeleteError("");
+    const publicationId = published?.id ?? null;
+    if (deleteAttempt.current?.revision !== saved.revision || deleteAttempt.current.publication !== publicationId) {
+      deleteAttempt.current = { revision: saved.revision, publication: publicationId, operation: crypto.randomUUID() };
+    }
+    try {
+      const response = await fetch("/api/rutinas", {
+        method: "DELETE", signal: AbortSignal.timeout(15000),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, ...deleteAttempt.current }),
+      });
+      const result = await response.json();
+      if (!response.ok || !Number.isInteger(result.revision) || result.revision <= saved.revision) {
+        setDeleteError(result.message || "No pudimos confirmar la eliminación. Podés reintentar.");
+        return;
+      }
+      const blank: Note = { content: "", revision: result.revision, retiredRevision: result.revision,
+        plan: null, format: "blocks", text_content: "", mentions: [] };
+      current.current = blank;
+      setLocal(blank);
+      setSaved(blank);
+      setPublished(null);
+      setRemote(null);
+      setSelected("");
+      saveAttempt.current = null;
+      publishAttempt.current = null;
+      deleteAttempt.current = null;
+      setStatus("clean");
+      setMessage("Rutina eliminada. Podés crear una nueva desde este editor.");
+      deletionConfirmed.current = true;
+      deleteDialog.current.close();
+      router.refresh();
+    } catch {
+      setDeleteError("No pudimos confirmar la eliminación. Tu editor sigue abierto. Podés reintentar.");
+    } finally {
+      busy.current = false;
+      setDeleting(false);
+    }
+  }
+
   function applyTemplate() {
     const chosen = availableTemplates.find(item => item.id === selected);
     if (!chosen || publishing || status === "conflict") return;
@@ -156,32 +221,62 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
   return <section className="routine-editor routine-editor-compact" aria-label={template ? "Editor de plantilla" : "Editor de rutina"}>
     <header className="routine-editor-heading">
       <div>
-        <h2>{template ? "Plantilla de rutina" : "Rutina del alumno"}</h2>
+        <h2 ref={editorHeading} tabIndex={-1}>{template ? "Plantilla de rutina" : "Rutina del alumno"}</h2>
         <span role="status">{labels[status]}</span>
       </div>
-      {!template && <button className="routine-primary" type="button" disabled={unsaved || !["clean", "saved"].includes(status) || publishing || !saved.revision || ((saved.format ?? "blocks") === "text" ? !(saved.text_content ?? "").trim() : !saved.content.trim() && !hasExercises(saved.plan)) || !hasUnpublishedChanges} onClick={() => void publish()}>{publishing ? "Publicando…" : "Publicar rutina"}</button>}
+      {!template && <div className="billing-actions">
+        <button className="routine-primary" type="button" disabled={unsaved || !["clean", "saved"].includes(status) || publishing || !saved.revision || ((saved.format ?? "blocks") === "text" ? !(saved.text_content ?? "").trim() : !saved.content.trim() && !hasExercises(saved.plan)) || !hasUnpublishedChanges} onClick={() => void publish()}>{publishing ? "Publicando…" : "Publicar rutina"}</button>
+        {studentName && (published || saved.revision > (saved.retiredRevision ?? 0)) && <button ref={deleteTrigger}
+          className="routine-danger" type="button" aria-haspopup="dialog" disabled={publishing || status === "saving"}
+          onClick={() => {
+            if (busy.current) return;
+            setDeleteError("");
+            setConfirmingDelete(true);
+            deleteDialog.current?.showModal();
+            cancelDelete.current?.focus();
+          }}>Eliminar rutina</button>}
+      </div>}
     </header>
+    {studentName && <dialog ref={deleteDialog} className="routine-delete-dialog" aria-labelledby={deleteTitle}
+      aria-describedby={deleteDescription} onCancel={event => { if (busy.current) event.preventDefault(); }}
+      onClose={() => {
+        setConfirmingDelete(false);
+        if (deletionConfirmed.current) editorHeading.current?.focus();
+        else deleteTrigger.current?.focus();
+        deletionConfirmed.current = false;
+      }}>
+      <h2 id={deleteTitle}>Eliminar rutina de {studentName}</h2>
+      <p id={deleteDescription}>Se eliminará el borrador. {published && "La versión publicada dejará de estar disponible en Mi rutina."}</p>
+      {deleteError && <p role="alert">{deleteError}</p>}
+      <div className="billing-actions">
+        <button ref={cancelDelete} className="billing-action" type="button" disabled={deleting}
+          onClick={() => deleteDialog.current?.close()}>Cancelar</button>
+        <button className="routine-danger" type="button" disabled={deleting} onClick={() => void retire()}>
+          {deleting ? "Eliminando…" : "Eliminar rutina"}
+        </button>
+      </div>
+    </dialog>}
     {!template && <>
       <p className="routine-publication-state" role="status">{published
         ? hasUnpublishedChanges ? "Cambios sin publicar. El alumno sigue viendo la versión anterior." : "Rutina publicada."
         : "Todavía no hay una rutina publicada."}</p>
       <div className="routine-quick-actions">
         <details className="routine-preview">
-          <summary>Vista previa del borrador</summary>
+          <summary className="billing-action">Vista previa del borrador</summary>
           {(local.format ?? "blocks") === "text"
             ? <RoutineTextPreview value={local.text_content ?? ""} mentions={local.mentions ?? []} exerciseTrackingModes={exerciseTrackingModes} {...(workoutStudentId ? { studentId: workoutStudentId } : {})} />
             : <><PlanView plan={local.plan} {...(workoutStudentId ? { studentId: workoutStudentId } : {})} />{local.content && <pre>{local.content}</pre>}</>}
           {!local.plan && !local.content && !(local.format === "text" && (local.text_content ?? "").trim()) && <p>Agregá ejercicios u observaciones para verlos acá.</p>}
         </details>
         {published && <details className="routine-preview">
-          <summary>Última rutina publicada</summary>
+          <summary className="billing-action">Última rutina publicada</summary>
           <p>Publicada el {new Date(published.published_at).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" })}</p>
           {(published.format ?? "blocks") === "text"
             ? <RoutineTextPreview value={published.text_content ?? ""} mentions={published.mentions ?? []} exerciseTrackingModes={exerciseTrackingModes} {...(workoutStudentId ? { studentId: workoutStudentId } : {})} />
             : <><PlanView plan={published.plan} {...(workoutStudentId ? { studentId: workoutStudentId } : {})} />{published.content && <pre>{published.content}</pre>}</>}
         </details>}
         <details className="routine-template-picker" ref={templatePicker}>
-          <summary>Usar plantilla</summary>
+          <summary className="billing-action">Usar plantilla</summary>
           {availableTemplates.length ? <><label htmlFor="routine-template">Plantilla</label><select id="routine-template" value={selected} onChange={event => setSelected(event.target.value)}><option value="">Elegí una plantilla</option>{availableTemplates.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select><button type="button" disabled={!selected || publishing || status === "conflict"} onClick={applyTemplate}>Copiar al borrador</button></> : <p>Todavía no hay plantillas.</p>}{moreTemplates && <button type="button" disabled={loadingTemplates} onClick={async () => {
   setLoadingTemplates(true);
   try {
@@ -190,7 +285,7 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
     if (!response.ok) { setMessage(result.message); return; }
     setAvailableTemplates(previous => [...new Map([...previous, ...result.templates].map((t: Template) => [t.id, t])).values()]); setMoreTemplates(result.more);
   } catch { setMessage("No pudimos cargar más plantillas. Tu borrador se conserva."); } finally { setLoadingTemplates(false); }
-}}>Mostrar más plantillas</button>}<a href="/rutinas/plantillas">Gestionar plantillas</a>
+}}>Mostrar más plantillas</button>}<a className="billing-action" href="/rutinas/plantillas">Gestionar plantillas</a>
         </details>
       </div>
     </>}

@@ -22,7 +22,7 @@ async function adminHomeSummary(auth: Awaited<ReturnType<typeof userClient>>): P
   const [students, receipts, publications, billing, coverage] = await Promise.allSettled([
     auth.from("cueva_students").select("id", { count: "exact" }).eq("active", true).limit(1000),
     auth.from("cueva_payment_receipts").select("id", { count: "exact", head: true }).eq("state", "pending"),
-    auth.from("cueva_routine_publications").select("student_id", { count: "exact" }).limit(1000),
+    auth.from("cueva_active_routine_publications").select("student_id", { count: "exact" }).limit(1000),
     auth.rpc("cueva_billing_snapshot", { student: null }),
     renewalInterfaceEnabled() ? auth.rpc("cueva_membership_overview") : Promise.resolve(null),
   ]);

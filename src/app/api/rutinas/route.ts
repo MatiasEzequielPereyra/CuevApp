@@ -3,6 +3,7 @@ import { studentAdmin } from "@/lib/students/server";
 import { productConfig } from "@/lib/product-auth/server";
 import { readRoutineJson, routineReadIsConsistent } from "@/lib/routines/request";
 import { uuid } from "@/lib/routines/types";
+import { readRoutineStates } from "@/lib/routines/active";
 
 const reply = (data: object, status = 200) => NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -50,19 +51,24 @@ export async function GET(req: Request) {
       .select("content,revision,plan").eq("student_id", id).maybeSingle();
     return { data: result.data as RoutineRow | null, error: result.error };
   };
-  const [routineResult, textResult] = await Promise.all([
+  const [routineResult, textResult, active] = await Promise.all([
     routineQuery(),
     client.from("cueva_routine_text_drafts")
       .select("format,text_content,block_content,mentions,revision")
       .eq("kind", template ? "template" : "draft").eq("owner_id", id).maybeSingle(),
+    template ? null : readRoutineStates(client, [id]),
   ]);
-  if (routineResult.error || textResult.error) return reply({ message: "No pudimos cargar la revisión. Tu texto sigue en el editor." }, 503);
+  if (routineResult.error || textResult.error || (active?.supported && active.error)) {
+    return reply({ message: "No pudimos cargar la revisión. Tu texto sigue en el editor." }, 503);
+  }
   const data = routineResult.data;
   const textDocument = textResult.data;
   // These reads run concurrently and are not a shared database snapshot.
   // A save committed between them can otherwise mix two revisions in the
   // comparison UI. Refuse that transient result and let the admin retry.
-  if (!routineReadIsConsistent(data?.revision, textDocument?.revision)) {
+  const state = active?.data[0];
+  if (!routineReadIsConsistent(data?.revision, textDocument?.revision)
+    || (state && state.draft_revision !== (data?.revision ?? 0))) {
     return reply({ message: "La rutina cambió mientras consultábamos la revisión. Volvé a comparar; tu borrador sigue en el editor." }, 503);
   }
   return reply({ note: {
@@ -71,6 +77,7 @@ export async function GET(req: Request) {
     format: textDocument?.format ?? "blocks",
     text_content: textDocument?.text_content ?? "",
     mentions: textDocument?.mentions ?? [],
+    ...(state ? { retiredRevision: state.retired_revision } : {}),
   } });
 }
 
@@ -93,10 +100,34 @@ export async function POST(req: Request) {
     p_format: p.format ?? "blocks", p_text_content: p.text_content ?? "", p_mentions: p.mentions ?? [],
   });
   if (error) {
+    if (error.code === "PT409") return reply({ message: error.message, conflict: true, retired: true }, 409);
     if (error.code === "40001") return reply({ message: "Hay cambios en otra ventana. Tu texto se conserva. Compará las versiones antes de guardar.", conflict: true }, 409);
     if (error.code === "42501") return reply({ message: "Acceso restringido." }, 403);
     if ((error.code.startsWith("22") || error.code === "23514")) return reply({ message: "Revisá días, vueltas (1–30), repeticiones (10 o 8-12), peso (0–2000 kg), tiempo y ejercicios activos. Tu borrador se conserva." }, 400);
     return reply({ message: "No se pudo guardar. Tu texto sigue en el editor; reintentá sin cerrar esta página." }, 503);
   }
   return reply({ note: data });
+}
+
+export async function DELETE(req: Request) {
+  const cfg = productConfig();
+  if (!cfg) return reply({ message: "Acceso no disponible." }, 404);
+  if (req.headers.get("origin") !== cfg.origin) return reply({ message: "Solicitud no permitida." }, 403);
+  const client = await studentAdmin();
+  if (!client) return reply({ message: "Acceso restringido." }, 403);
+  const p = await readRoutineJson(req, 1024);
+  if (!p || typeof p.id !== "string" || !uuid.test(p.id) || typeof p.operation !== "string" || !uuid.test(p.operation)
+    || !Number.isInteger(p.revision) || p.revision < 0 || p.revision > 2147483646
+    || !(p.publication === null || (typeof p.publication === "string" && uuid.test(p.publication)))) {
+    return reply({ message: "La identificación de la rutina no es válida." }, 400);
+  }
+  const { data, error } = await client.rpc("cueva_routine_retire", {
+    p_student: p.id, p_revision: p.revision, p_publication: p.publication, p_operation: p.operation,
+  });
+  if (error?.code === "PT409") return reply({ message: "La rutina cambió. Recargá el editor antes de eliminarla." }, 409);
+  if (error?.code === "42501") return reply({ message: "Acceso restringido." }, 403);
+  if (error || typeof data !== "number" || !Number.isInteger(data) || data <= p.revision) {
+    return reply({ message: "No pudimos confirmar la eliminación. Conservamos tu editor. Podés reintentar." }, 503);
+  }
+  return reply({ revision: data });
 }

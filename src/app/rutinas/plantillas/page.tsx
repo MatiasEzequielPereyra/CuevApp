@@ -5,6 +5,7 @@ import { studentAdmin } from "@/lib/students/server";
 import { NoteEditor } from "@/components/routines/note-editor";
 import { RoutineShell } from "@/components/routines/routine-shell";
 import { uuid, type Template } from "@/lib/routines/types";
+import "../rutinas.css";
 
 export const dynamic = "force-dynamic";
 export default async function Templates({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -27,9 +28,31 @@ export default async function Templates({ searchParams }: { searchParams: Promis
     mentions: textResult?.data?.mentions ?? [],
   } as Template : undefined;
   return <RoutineShell email={user?.email ?? "Cuenta de CUEVA"}>
-    <Link href="/ejercicios">Biblioteca de ejercicios</Link><div className="dash-heading"><h1>Catálogo de rutinas</h1>{!id && !params.nueva && <Link className="dash-role" href="/rutinas/plantillas?nueva=1">+ Nueva plantilla</Link>}</div>
+    <div className="billing-page routine-admin-page">
+    <header className="billing-row billing-header">
+      <div><h1>Plantillas de rutinas</h1></div>
+      <nav className="billing-actions billing-header-actions" aria-label="Navegación de plantillas">
+        <Link className="billing-action" href={id || params.nueva ? "/rutinas/plantillas" : "/rutinas"}>
+          {id || params.nueva ? "Volver a Plantillas" : "Volver a Rutinas"}
+        </Link>
+        <Link className="billing-action" href="/ejercicios">Biblioteca de ejercicios</Link>
+        {!id && !params.nueva && <Link className="billing-action billing-primary" href="/rutinas/plantillas?nueva=1">Nueva plantilla</Link>}
+      </nav>
+    </header>
     {result.error || textResult?.error || (id && !routineReadIsConsistent(selected?.revision, textResult?.data?.revision)) ? <p role="alert">No pudimos cargar las plantillas. Intentá nuevamente.</p> : params.nueva ? <NoteEditor id={randomUUID()} initial={{ title: "", content: "", revision: 0 }} template/>
-      : id ? selected ? <><Link href="/rutinas/plantillas">Todas las plantillas</Link><NoteEditor key={id} id={id} initial={selectedInitial!} template/></> : <p>No se encontró la plantilla.</p>
-      : <><p>Días, bloques y objetivos reutilizables. Cada aplicación es una copia independiente.</p>{!result.data?.length ? <section className="dash-account"><h2>Todavía no hay plantillas</h2><p>Creá una para empezar una rutina más rápido.</p></section> : <ul className="student-list">{result.data.slice(0, 100).map(row => <li key={row.id}><Link href={`/rutinas/plantillas?id=${row.id}`}><strong>{row.title}</strong><span aria-hidden="true">→</span></Link></li>)}</ul>}<nav aria-label="Páginas de plantillas">{page > 0 && <Link href={`/rutinas/plantillas?pagina=${page - 1}`}>Página anterior</Link>}{(result.data?.length ?? 0) > 100 && <Link href={`/rutinas/plantillas?pagina=${page + 1}`}>Más plantillas</Link>}</nav></>}
+      : id ? selected ? <NoteEditor key={id} id={id} initial={selectedInitial!} template/> : <p>No se encontró la plantilla.</p>
+      : <section className="billing-panel">
+        {!result.data?.length ? <p>Todavía no hay plantillas.</p> : <ul className="routine-roster">
+          {result.data.slice(0, 100).map(row => <li className="billing-row routine-roster-item" key={row.id}>
+            <strong>{row.title}</strong>
+            <Link className="billing-action" href={`/rutinas/plantillas?id=${row.id}`}>Abrir plantilla</Link>
+          </li>)}
+        </ul>}
+        {(page > 0 || (result.data?.length ?? 0) > 100) && <nav className="billing-actions" aria-label="Páginas de plantillas">
+          {page > 0 && <Link className="billing-action" href={`/rutinas/plantillas?pagina=${page - 1}`}>Página anterior</Link>}
+          {(result.data?.length ?? 0) > 100 && <Link className="billing-action" href={`/rutinas/plantillas?pagina=${page + 1}`}>Más plantillas</Link>}
+        </nav>}
+      </section>}
+    </div>
   </RoutineShell>;
 }

@@ -1,5 +1,6 @@
 import type { studentAdmin } from "./server";
 import { readRenewal, type RenewalSnapshot } from "../payments/membership.ts";
+import { readRoutineStates } from "../routines/active.ts";
 
 type Client = NonNullable<Awaited<ReturnType<typeof studentAdmin>>>;
 export type QuotaState = "paid" | "pending" | "overdue" | "missing" | "unknown" | "inactive" | "review";
@@ -85,14 +86,22 @@ export async function loadStudentOverviews(client: Client, ids: string[], today:
   for (let offset = 0; offset < ids.length; offset += 50) {
     const chunk = ids.slice(offset, offset + 50);
     try {
-    const summary = await client.from("cueva_students")
-      .select("id,cueva_routine_publications(student_id),cueva_routine_drafts(student_id),cueva_student_invitations(state,user_id)")
-      .in("id", chunk).limit(1, { referencedTable: "cueva_routine_publications" });
+    const [summary, routines] = await Promise.all([
+      client.from("cueva_students").select("id,cueva_student_invitations(state,user_id)").in("id", chunk),
+      readRoutineStates(client, chunk),
+    ]);
+    if (!routines.error) {
+      for (const routine of routines.data) {
+        const state = result.get(routine.student_id);
+        if (state) state.routine = routine.publication_id ? "published"
+          : routine.draft_revision > routine.retired_revision ? "draft" : "missing";
+      }
+    }
     if (!summary.error) {
       for (const value of summary.data ?? []) {
         const row = record(value);
         const state = typeof row?.id === "string" ? result.get(row.id) : undefined;
-        if (state) { state.routine = readRoutine(value); state.access = readAccess(value); }
+        if (state) state.access = readAccess(value);
       }
     }
     } catch { /* A failed relation read leaves routine and access unknown. */ }
