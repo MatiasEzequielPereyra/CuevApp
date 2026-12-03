@@ -279,10 +279,10 @@ test("keeps paired exercises as one entry and applies the shared prescription", 
 test("flags missing and ambiguous catalog matches without choosing or creating exercises", () => {
   const ambiguousCatalog = [
     ...catalog,
-    { id: "bench-alt", name: "Press horizontal", aliases: ["banco plano con barra"] },
+    { id: "bench-alt", name: "Press horizontal", aliases: ["press banca barra"] },
   ];
   const ir = parseRoutineIntermediateRepresentation(
-    "Día 1\nA. Banco plano con barra 3x8\nB. Ejercicio inventado 4x10",
+    "Día 1\nA. Press banca barra 3x8\nB. Ejercicio inventado 4x10",
     ambiguousCatalog,
   );
   const [ambiguous, missing] = ir.days[0].sections.map(section => section.entries[0]);
