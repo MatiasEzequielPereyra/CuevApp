@@ -91,3 +91,38 @@ nueva. El comprobante sigue quedando pendiente hasta la revisión del gimnasio.
 Los controles del contrato usan pgTAP y la integración de navegador con
 Auth y Storage aislados. El banco se simula en el navegador. Compartir desde
 los menús de Android/iPhone físicos sigue pendiente.
+
+## Primera cuota y salida al banco
+
+En **Pagos → Vencimientos**, el administrador puede guardar la fecha límite
+y su motivo mientras la ficha activa carezca de períodos. Cada cambio queda
+en el historial con revisión, actor y fecha. Si otra sesión guarda primero
+o se abre la cuota en paralelo, la edición anterior se rechaza. La cuota se
+abre recién en el flujo que la necesita y toma la fecha configurada. El
+inicio de vigencia sigue siendo la fecha efectiva del pago completo.
+
+En **Pagar**, **Ver datos para transferir** muestra el titular, alias e
+importe. El CBU/CVU se muestra si está guardado. Abrir, cerrar, copiar y
+seguir un enlace son acciones de consulta. **Ya transferí · Cargar
+comprobante** abre el selector y verifica la cotización. La vista previa
+requiere una confirmación de envío y «Pendiente de aprobación» aparece
+cuando la presentación fue aceptada.
+
+**Abrir sitio web de Mercado Pago** abre el sitio oficial argentino en otra
+pestaña. Si falla, los datos se mantienen a mano para operar en la app
+bancaria. En la documentación consultada, los enlaces profundos se
+documentan para el retorno de Checkout y la autorización Wallet Connect.
+La apertura de la app instalada, el acceso directo a transferencias y la
+precarga de alias e importe siguen sin verificar en Android y iPhone
+físicos. [Documentación oficial de enlaces de retorno](https://www.mercadopago.com.ar/developers/es/docs/checkout-pro-preferences/mobile-integration/swift)
+· [Enlaces de autorización](https://www.mercadopago.com.ar/developers/es/docs/wallet-connect/configure-agreements)
+
+### Publicación del vencimiento de primera cuota
+
+1. Verificar la aplicación de FIN-001 y las migraciones de FIN-002. Aplicar
+   `20261203140958_cueva_first_membership_due.sql` de forma separada. Instala
+   un historial vacío y mantiene las firmas de la lectura y apertura de cuota.
+2. Verificar permisos de la nueva escritura y que la migración conserve los
+   conteos de cuotas y pagos. Publicar luego el código de este cambio.
+3. En caso de reversión de aplicación, conservar el esquema y las revisiones
+   registradas. La apertura conserva la fecha que se hubiera configurado.

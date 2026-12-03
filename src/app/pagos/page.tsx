@@ -133,6 +133,9 @@ export default async function Payments({ searchParams }: {
     student ? readRenewal(client, student) : Promise.resolve({ snapshot: null, unavailable: false }),
   ]);
   const cycle = renewal.snapshot;
+  const firstDueRevision = cycle?.first_due_revision;
+  const canSetFirstDue = cycle?.enabled && cycle.active && !cycle.period_id && !cycle.expected_previous
+    && (cycle.state === "offered" || cycle.state === "price_missing") && typeof firstDueRevision === "number";
   const transition = student && cycle?.state === "review_required" ? await readTransition(client, student) : null;
   const data = snapshot.data as Snapshot | null;
   const today = buenosAiresDate();
@@ -218,6 +221,27 @@ export default async function Payments({ searchParams }: {
                 </section>
 
                 {renewal.unavailable && <section className="billing-panel"><p role="status">No pudimos consultar la renovación.</p></section>}
+                {dueDatesView && cycle && (canSetFirstDue || !!cycle.first_due_history?.length)
+                  && <section className="billing-panel" aria-labelledby="first-due">
+                  <h2 id="first-due">Vencimiento de la primera cuota</h2>
+                  {canSetFirstDue && <>
+                      <p>{cycle.first_due_on ? <>Fecha límite vigente <time dateTime={cycle.first_due_on}>{dateFormatter.format(new Date(cycle.first_due_on))}</time></>
+                        : "Todavía no hay una fecha límite configurada."}</p>
+                      <p>La vigencia de la membresía comienza con el pago completo confirmado.</p>
+                      <BillingForm kind="renewal_first_due" studentId={student} month={month} today={today} actorId={user.id}
+                        expectedRevision={firstDueRevision} {...(cycle.first_due_on ? { expectedDue: cycle.first_due_on } : {})}/>
+                    </>}
+                  {!!cycle.first_due_history?.length && <details className="billing-period-history">
+                    <summary className="billing-text-action">Historial de la primera cuota</summary>
+                    <ol className="billing-movements">
+                      {cycle.first_due_history.map(entry => <li key={entry.revision}>
+                        <strong><time dateTime={entry.due_on}>{dateFormatter.format(new Date(entry.due_on))}</time></strong>
+                        <p>{entry.reason}</p>
+                        <time dateTime={entry.recorded_at}>{movementTimeFormatter.format(new Date(entry.recorded_at))}</time>
+                      </li>)}
+                    </ol>
+                  </details>}
+                </section>}
                 {cycle && <section className="billing-panel" aria-labelledby="vigencia">
                   <h2 id="vigencia">Vigencia y renovación</h2>
                   {cycle.state === "review_required" ? <>
