@@ -27,6 +27,6 @@ export function TransferFields({ destination }: { destination: TransferDestinati
     <p><strong>Titular</strong> {destination.holder}</p>
     {destination.institution && <p><strong>Entidad</strong> {destination.institution}</p>}
     <CopyField label="Alias" value={destination.alias}/>
-    <CopyField label="CBU o CVU" value={destination.account}/>
+    {destination.account && <CopyField label="CBU o CVU" value={destination.account}/>}
   </>;
 }

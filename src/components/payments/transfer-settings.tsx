@@ -36,7 +36,7 @@ export function TransferSettings({ initial }: { initial: TransferDestination | n
     }}>
       <label>Titular<input name="holder" required minLength={2} maxLength={120} defaultValue={initial?.holder}/></label>
       <label>Alias<input name="alias" required minLength={6} maxLength={20} autoCapitalize="none" spellCheck={false} defaultValue={initial?.alias}/></label>
-      <label>CBU o CVU<input name="account" required inputMode="numeric" pattern="[0-9]{22}" maxLength={22} defaultValue={initial?.account}/></label>
+      <label>CBU o CVU (opcional)<input name="account" inputMode="numeric" pattern="[0-9]{22}" maxLength={22} defaultValue={initial?.account ?? ""}/></label>
       <label>Entidad (opcional)<input name="institution" maxLength={100} defaultValue={initial?.institution ?? ""}/></label>
       <label><input type="checkbox" name="enabled" defaultChecked={initial?.enabled}/> Habilitar transferencias</label>
       <button disabled={pending}>Guardar datos de transferencia</button>

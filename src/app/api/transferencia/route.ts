@@ -32,13 +32,18 @@ export async function POST(request: Request) {
   if (!client) return reply({ message: "Acceso restringido." }, 403);
   const input = await readRoutineJson(request, 2048);
   if (!input || !Number.isSafeInteger(input.version) || input.version < 0 || input.version >= 2147483647
-    || typeof input.holder !== "string" || typeof input.alias !== "string" || typeof input.account !== "string"
+    || typeof input.holder !== "string" || typeof input.alias !== "string"
+    || (input.account != null && typeof input.account !== "string")
     || typeof input.institution !== "string" || typeof input.enabled !== "boolean") {
     return reply({ message: "Revisá los datos de transferencia." }, 400);
   }
+  const account = input.account?.trim() || null;
+  if (account !== null && !/^[0-9]{22}$/.test(account)) {
+    return reply({ message: "El CBU o CVU debe tener 22 dígitos." }, 400);
+  }
   const { data, error } = await client.rpc("cueva_save_transfer_destination", {
     p_expected: input.version, p_holder: input.holder, p_alias: input.alias,
-    p_account: input.account, p_institution: input.institution, p_enabled: input.enabled,
+    p_account: account, p_institution: input.institution, p_enabled: input.enabled,
   });
   if (error?.code === "PT409") return reply({ message: "Los datos cambiaron. Recargá antes de volver a guardar." }, 409);
   if (error?.code === "23514") return reply({ message: "Revisá el titular, alias y CBU o CVU." }, 400);

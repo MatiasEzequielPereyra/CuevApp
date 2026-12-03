@@ -73,7 +73,10 @@ try {
   assert.equal((await fetch(origin + "/api/transferencia")).status, 401);
   assert.equal((await api(student.context, "/api/transferencia", destination)).status(), 403);
   assert.equal((await api(admin.context, "/api/transferencia", { ...destination, alias: "invalido!" })).status(), 400);
-  assert.equal((await api(admin.context, "/api/transferencia", destination)).status(), 200);
+  assert.equal((await api(admin.context, "/api/transferencia", { ...destination, account: "123" })).status(), 400);
+  const aliasOnly = await api(admin.context, "/api/transferencia", { ...destination, account: "" });
+  assert.equal(aliasOnly.status(), 200);
+  assert.equal((await aliasOnly.json()).destination.account, null);
   assert.equal((await api(admin.context, "/api/transferencia", destination)).status(), 409);
   const concurrent = await Promise.all([
     api(admin.context, "/api/transferencia", { ...destination, version: 1 }),
@@ -92,7 +95,7 @@ try {
   const settingsForm = settings.locator('form[action="/api/transferencia"]');
   await settingsForm.getByLabel("Titular", { exact: true }).fill("Otro titular sintético");
   await settingsForm.getByLabel("Alias", { exact: true }).fill("otro.alias.prueba");
-  await settingsForm.getByLabel("CBU o CVU", { exact: true }).fill("1".repeat(22));
+  await settingsForm.getByLabel("CBU o CVU (opcional)", { exact: true }).fill("1".repeat(22));
   const [native] = await Promise.all([
     settings.waitForNavigation(),
     settings.getByRole("button", { name: "Guardar datos de transferencia" }).click(),
