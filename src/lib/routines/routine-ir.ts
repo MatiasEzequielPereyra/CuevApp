@@ -7,7 +7,7 @@ import {
   type ParsedRoutine,
   type RoutineExerciseCandidate,
   type RoutinePrescription,
-} from "./interpreter";
+} from "./interpreter.ts";
 
 export type RoutineIRExercise = {
   sourceName: string;
