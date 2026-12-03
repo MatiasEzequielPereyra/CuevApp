@@ -1,5 +1,40 @@
 # Checkpoint CUEVA
 
+## Estado operativo — 2026-12-03
+
+La última publicación comprobada durante este relevamiento fue
+`df0581ab67005102863c67c90fd181a3ec9a1954` en Vercel, con el
+[PR #114](https://github.com/MatiasEzequielPereyra/CuevApp/pull/114) integrado.
+Para retomar desde otra computadora, actualizá `origin/main`, revisá los PR
+abiertos y usá un checkout aislado para cada tarea. Los respaldos operativos y
+las credenciales se conservan por los canales privados correspondientes.
+
+| Área | Estado al verificar |
+| --- | --- |
+| FIN-001 | Renovación individual habilitada. El pago completo confirmado da vigencia. |
+| FIN-002 | Transferencias habilitadas con alias y CBU/CVU vacío. El comprobante requiere aprobación. |
+| Vencimientos | La tarjeta y la lista filtrada usan la misma selección de hoy a tres días, inclusive, en Buenos Aires. Se puede editar la primera cuota abierta mientras no tenga pagos. |
+| Entrenamientos | El historial, la edición y la auditoría están integrados. Se comprobó la presencia alojada de las cinco RPC de entrenamiento administrativo. |
+| Avisos | Cron de rutinas y comunicados activo. La activación de recordatorios financieros continúa pendiente. |
+| Datos de prueba | Se retiró la última cuota calendario impaga y se eliminaron las dos fichas de prueba autorizadas. Quedaron tres alumnos activos. |
+
+Supabase registraba 56 migraciones. Para FIN-002, la instalación original
+figura como `20261203123610`, el CBU/CVU opcional como `20261203135501` y
+las dos migraciones de primera cuota y próximos vencimientos como
+`20261203185231` y `20261203185239`. Las pruebas de apertura y corrección
+se hicieron en transacciones revertidas. El alias y el importe precargados
+en la app de Mercado Pago y el menú Compartir en teléfonos físicos siguen
+sin verificación.
+
+El formato de fechas de Pagos, Vencimientos, Comprobantes y Mi Membresía se
+muestra como `DD/MM/AA`, con ejemplo `03/12/26`. Los formularios normalizan
+la entrada a ISO antes de enviar. Las fechas civiles y las marcas de tiempo
+conservan, respectivamente, su día y la zona horaria de Buenos Aires.
+
+El [backlog](backlog.md#trabajo-actual--2026-12-03) y el
+[encargo de Rutinas](CUEVA-RUTINAS-UX-001.md) orientan el próximo incremento.
+Las secciones siguientes documentan estados históricos de otros cierres.
+
 ## Avisos de rutinas y comunicados — 2026-11-26
 
 Desde `3320fc711513b2aac493e166264bf146115a0b21`. Publicar una rutina crea un
