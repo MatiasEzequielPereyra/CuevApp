@@ -425,3 +425,15 @@ test("block adapter retains progressions and unclassified text for coach review"
   assert.match(output.plan.days[0].blocks[0].exercises[0].note, /SEMANA 2 l 4x6/);
   assert.ok(output.issues.some(issue => issue.code === "unclassified-text"));
 });
+
+
+test("resolves an exact catalog exercise prefix while retaining trailing coach cues", () => {
+  const source = "Día 1\nA. Banco plano con barra 4x8 controlando la bajada";
+  const ir = parseRoutineIntermediateRepresentation(source, catalog);
+  const exercise = ir.days[0].sections[0].entries[0].exercises[0];
+
+  assert.equal(exercise.sourceName, "Banco plano con barra");
+  assert.equal(exercise.resolution.status, "matched");
+  assert.equal(exercise.resolution.status === "matched" ? exercise.resolution.exerciseId : null, "bench");
+  assert.match(ir.days[0].sections[0].entries[0].prescription.instructions, /controlando la bajada/);
+});
