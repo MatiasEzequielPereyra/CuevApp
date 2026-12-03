@@ -85,7 +85,7 @@ function buildEntry(
     return {
       sourceName,
       normalizedName: normalizeExerciseName(sourceName),
-      resolution: resolveExerciseReference(sourceName, catalog),
+      resolution: resolveExerciseReference(selected?.label ?? sourceName, catalog),
     };
   });
   const progressions = entry.progressions.map(progression => ({
