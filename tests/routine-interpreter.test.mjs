@@ -5,7 +5,7 @@ import {
   parseRoutinePrescription,
   parseRoutineStructure,
   resolveExerciseReference,
-} from "../src/lib/routines/interpreter.ts";
+} from "../src/lib/routines/interpreter.ts";\nimport { parseRoutineIntermediateRepresentation } from "../src/lib/routines/routine-ir.ts";
 
 const catalog = [
   { id: "bench", name: "Banco plano con barra", aliases: ["press banca barra", "bench press"] },
