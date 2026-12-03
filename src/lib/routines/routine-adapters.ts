@@ -43,7 +43,7 @@ function entryNote(entry: RoutineIREntry): string {
   const details: string[] = [];
   const exercisePrefix = entry.exercises.map(exercise => exercise.sourceName).join(" + ");
   const instructions = prescription.instructions.startsWith(exercisePrefix)
-    ? prescription.instructions.slice(exercisePrefix.length).replace(/^[\\s,+-]+/, "").trim()
+    ? prescription.instructions.slice(exercisePrefix.length).replace(/^[\s,+-]+/, "").trim()
     : prescription.instructions;
   if (instructions) details.push(instructions);
   if (prescription.rest) details.push(`Descanso: ${prescription.rest.value} ${prescription.rest.unit}`);
