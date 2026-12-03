@@ -21,7 +21,7 @@
     "verify:sources": "node scripts/verify-sources.mjs",
     "verify:security": "node scripts/security-review.mjs",
     "verify:source-manifest": "node scripts/verify-source-manifest-unchanged.mjs",
-    "test:receipts": "node --expose-gc --test tests/receipts-file.test.mjs",
+    "test:receipts": "node --expose-gc --test tests/receipts-file.test.mjs tests/transfer-share.test.mjs",
     "test:notifications:core": "node --experimental-strip-types --test tests/notifications-core.test.mjs",
     "test:notifications:dispatcher": "node --experimental-strip-types --test tests/notifications-dispatcher.test.mjs",
     "test:notifications:worker": "node --experimental-strip-types --test tests/notifications-worker.test.mjs",

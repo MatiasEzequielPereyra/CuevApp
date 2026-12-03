@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { chromium, expect } from "@playwright/test";
@@ -66,9 +66,134 @@ try {
   await expect(page.getByRole("heading", { name: "Mi Membresía" })).toBeVisible();
   await expect(page.getByText("Sin vigencia confirmada")).toBeVisible();
   assert.equal((await memberRows()).length, 0, "reading a quote does not create a debt");
+  await expect(page.getByRole("button", { name: "Pagar", exact: true })).toHaveCount(0);
+  const destination = { version: 0, holder: "Titular de prueba", alias: "cueva.prueba",
+    account: "0".repeat(22), institution: "Entidad de prueba", enabled: true };
+  phase = "transfer settings and roles";
+  assert.equal((await fetch(origin + "/api/transferencia")).status, 401);
+  assert.equal((await api(student.context, "/api/transferencia", destination)).status(), 403);
+  assert.equal((await api(admin.context, "/api/transferencia", { ...destination, alias: "invalido!" })).status(), 400);
+  assert.equal((await api(admin.context, "/api/transferencia", destination)).status(), 200);
+  assert.equal((await api(admin.context, "/api/transferencia", destination)).status(), 409);
+  const concurrent = await Promise.all([
+    api(admin.context, "/api/transferencia", { ...destination, version: 1 }),
+    api(admin.context, "/api/transferencia", { ...destination, version: 1 }),
+  ]);
+  assert.deepEqual(concurrent.map(response => response.status()).sort(), [200, 409]);
+  const { rows: [configuration] } = await db.query(`select count(*)::integer as versions,
+    bool_and(actor=$1) as audited from cueva_private.transfer_destination_versions`, [admin.id]);
+  assert.deepEqual(configuration, { versions: 2, audited: true });
+  assert.equal((await admin.context.request.get(origin + "/api/transferencia")).status(), 409);
+
+  phase = "bank settings without JavaScript";
+  const offlineJs = await browser.newContext({ javaScriptEnabled: false, storageState: await admin.context.storageState() });
+  const settings = await offlineJs.newPage();
+  await settings.goto(origin + "/mi-cuenta");
+  const settingsForm = settings.locator('form[action="/api/transferencia"]');
+  await settingsForm.getByLabel("Titular", { exact: true }).fill("Otro titular sintético");
+  await settingsForm.getByLabel("Alias", { exact: true }).fill("otro.alias.prueba");
+  await settingsForm.getByLabel("CBU o CVU", { exact: true }).fill("1".repeat(22));
+  const [native] = await Promise.all([
+    settings.waitForNavigation(),
+    settings.getByRole("button", { name: "Guardar datos de transferencia" }).click(),
+  ]);
+  assert.equal(native.request().method(), "POST");
+  assert.equal(native.status(), 400);
+  assert.equal(settings.url(), origin + "/api/transferencia");
+  assert.equal((await db.query("select max(version) as version from cueva_private.transfer_destination_versions")).rows[0].version, 2);
+  await offlineJs.close();
+
+  phase = "transfer continuation";
+  await page.reload();
+  const pay = page.getByRole("button", { name: "Pagar", exact: true });
+  await pay.focus();
+  await pay.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Pagar mi cuota" });
+  await expect(dialog.getByRole("button", { name: "Abrir Mercado Pago" })).toBeVisible();
+  await expect(dialog.getByRole("textbox", { name: "Alias", exact: true })).toHaveValue(destination.alias);
+  if (MIGRATION_EVIDENCE) await page.screenshot({ path: join(MIGRATION_EVIDENCE, "fin002-modal-transferencia.png") });
+  await dialog.getByRole("button", { name: "Transferir desde otro banco" }).click();
+  await expect(dialog.getByText("Volvé a CUEVA después de transferir.", { exact: false })).toBeVisible();
+  await dialog.getByRole("button", { name: "Cerrar" }).click();
+  await expect(pay.or(page.getByRole("button", { name: "Volver a los datos de transferencia" }))).toBeFocused();
+  const reopen = page.getByRole("button", { name: "Volver a los datos de transferencia" });
+  const present = page.getByRole("button", { name: "Presentar comprobante" });
+  for (const field of ["destination", "amount"]) {
+    phase = `changed transfer ${field}`;
+    if (field === "destination") {
+      assert.equal((await api(admin.context, "/api/transferencia", { ...destination, alias: "cueva.nueva", version: 2 })).status(), 200);
+    } else {
+      await page.route("**/api/transferencia", async route => {
+        const original = await route.fetch();
+        const quote = await original.json();
+        await route.fulfill({ response: original, json: { ...quote, cents: String(BigInt(quote.cents) + 100n) } });
+      });
+    }
+    await reopen.click();
+    await expect(dialog.getByText("El recorrido anterior terminó.", { exact: false })).toBeVisible();
+    await dialog.getByRole("button", { name: "Cerrar" }).click();
+    await expect(present).toHaveCount(0);
+    await expect(page.getByText("¿Ya realizaste la transferencia?")).toHaveCount(0);
+    if (field === "amount") await page.unroute("**/api/transferencia");
+    await pay.click();
+    await dialog.getByRole("button", { name: "Transferir desde otro banco" }).click();
+    await expect(dialog.getByText("Volvé a CUEVA después de transferir.", { exact: false })).toBeVisible();
+    await dialog.getByRole("button", { name: "Cerrar" }).click();
+  }
+  await page.getByRole("button", { name: "Cancelar recorrido" }).click();
   const image = await sharp({ create: { width: 2, height: 2, channels: 3, background: "#5955ed" } }).png().toBuffer();
-  await page.getByLabel("Archivo del comprobante").setInputFiles({ name: "cuota.png", mimeType: "image/png", buffer: image });
+  const file = { name: "cuota.png", mimeType: "image/png", buffer: image };
+  phase = "manual receipt after switching accounts";
+  const other = await account("alumno");
+  const otherStudent = randomUUID();
+  await db.query("insert into public.cueva_students(id,first_name,last_name,email,joined_on) values($1,'Alumno','Alterno',$2,current_date)", [otherStudent, other.email]);
+  await db.query(`insert into public.cueva_student_invitations(student_id,email,user_id,state,lease,requested_by)
+    values($1,$2,$3,'sent',$4,$5)`, [otherStudent, other.email, other.id, randomUUID(), admin.id]);
+  await page.getByText("Cargar comprobante", { exact: true }).click();
+  await page.getByLabel("Archivo del comprobante").setInputFiles(file);
+  await expect(page.getByRole("img", { name: "Vista previa del comprobante" })).toBeVisible();
+  const studentCookies = await student.context.cookies();
+  await student.context.clearCookies();
+  await student.context.addCookies(await other.context.cookies());
+  assert.equal((await (await student.context.request.get(origin + "/api/transferencia")).json()).owner, other.id);
+  const [deniedOpen] = await Promise.all([
+    page.waitForResponse(response => response.url() === origin + "/api/membresia"),
+    page.getByRole("button", { name: "Enviar comprobante" }).click(),
+  ]);
+  assert.equal(deniedOpen.status(), 403);
+  const { rows: [blocked] } = await db.query(`select
+    (select count(*)::integer from public.cueva_periods where student_id=any($1::uuid[])) as periods,
+    (select count(*)::integer from cueva_private.receipt_uploads where actor=any($2::uuid[])) as reserves,
+    (select count(*)::integer from public.cueva_payment_receipts where student_id=any($1::uuid[])) as receipts`, [[studentId, otherStudent], [student.id, other.id]]);
+  assert.deepEqual(blocked, { periods: 0, reserves: 0, receipts: 0 });
+  const otherOpen = await api(other.context, "/api/membresia", { expectedOwner: other.id, previous: null });
+  assert.equal(otherOpen.status(), 200);
+  const otherPeriod = (await otherOpen.json()).period;
+  for (const action of ["prepare", "submit"]) {
+    const result = await api(other.context, "/api/comprobantes", { action, expectedOwner: student.id,
+      period: otherPeriod, id: randomUUID(), uploadId: randomUUID(), type: "image/png", extension: "png",
+      size: image.length, hash: createHash("sha256").update(image).digest("hex") });
+    assert.equal(result.status(), 403);
+  }
+  const { rows: [unchanged] } = await db.query(`select
+    (select count(*)::integer from cueva_private.receipt_uploads where period_id=$1) as reserves,
+    (select count(*)::integer from public.cueva_payment_receipts where period_id=$1) as receipts`, [otherPeriod]);
+  assert.deepEqual(unchanged, { reserves: 0, receipts: 0 });
+  await student.context.clearCookies();
+  await student.context.addCookies(studentCookies);
+  phase = "valid continuation and receipt";
+  await page.reload();
+  await pay.click();
+  await dialog.getByRole("button", { name: "Transferir desde otro banco" }).click();
+  await expect(dialog.getByText("Volvé a CUEVA después de transferir.", { exact: false })).toBeVisible();
+  await dialog.getByRole("button", { name: "Cerrar" }).click();
+  await page.reload();
+  await expect(page.getByText("¿Ya realizaste la transferencia?")).toBeVisible();
   await page.getByRole("button", { name: "Presentar comprobante" }).click();
+  await page.getByLabel("Archivo del comprobante").setInputFiles(file);
+  await expect(page.getByRole("img", { name: "Vista previa del comprobante" })).toBeVisible();
+  assert.equal((await memberRows()).length, 0, "preview does not create a debt");
+  await page.getByRole("button", { name: "Enviar comprobante" }).click();
   await expect(page.getByRole("link", { name: "Abrir comprobante" })).toBeVisible();
   await expect(page.getByText("Sin vigencia confirmada")).toBeVisible();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "mobile viewport has no horizontal overflow");
@@ -78,7 +203,7 @@ try {
   const { rows: [receipt] } = await db.query("select id,state,payment_id from public.cueva_payment_receipts where period_id=$1", [quota.period_id]);
   assert.ok(receipt?.state === "pending" && receipt.payment_id === null);
   assert.equal((await memberRows()).length, 1);
-  const firstReplay = await api(student.context, "/api/membresia", { previous: null });
+  const firstReplay = await api(student.context, "/api/membresia", { expectedOwner: student.id, previous: null });
   assert.equal(firstReplay.status(), 200);
   assert.equal((await firstReplay.json()).period, quota.period_id);
 
@@ -91,6 +216,9 @@ try {
   assert.equal((await api(admin.context, "/api/comprobantes/revisar", review)).status(), 200);
   await page.reload();
   await expect(page.getByText("Sin vigencia confirmada")).toBeVisible();
+  const partialQuote = await student.context.request.get(origin + "/api/transferencia");
+  assert.equal(partialQuote.status(), 200);
+  assert.equal((await partialQuote.json()).cents, String(price - partial));
   const cash = { op: randomUUID(), p: { kind: "renewal_cash", student_id: studentId, previous: null, cents: String(price - partial), paid_on: clock.today } };
   assert.equal((await api(admin.context, "/api/pagos", cash)).status(), 200);
   assert.equal((await api(admin.context, "/api/pagos", cash)).status(), 200);

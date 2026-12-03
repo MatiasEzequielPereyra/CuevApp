@@ -22,6 +22,7 @@ export async function POST(req: Request) {
   if (error || !user) return denied();
 
   const p = await readRoutineJson(req, 4096);
+  if (p?.expectedOwner !== user.id) return failure("La cuenta cambió. Volvé a abrir Mi Membresía.", 403);
   if (!p || !["prepare", "submit"].includes(p.action) || typeof p.period !== "string" || !uuid.test(p.period)
     || (p.action === "submit" && (typeof p.uploadId !== "string" || !uuid.test(p.uploadId)))
     || typeof p.id !== "string" || !uuid.test(p.id) || typeof p.hash !== "string" || !/^[a-f0-9]{64}$/.test(p.hash)) {

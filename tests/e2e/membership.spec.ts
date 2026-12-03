@@ -61,6 +61,7 @@ const receiptPeriods = {
   },
 };
 const { default: membershipPage } = loadExport("src/app/mi-membresia/page.tsx", {
+  "./transfer.css": {},
   "next/link": { default: link },
   "@/components/routines/student-shell": shell,
   "@/lib/payments/money": { pesos },
@@ -84,12 +85,12 @@ const { default: membershipPage } = loadExport("src/app/mi-membresia/page.tsx", 
       rpc: async (name: string) => ({ data: name === "cueva_receipt_periods" ? receiptPeriods : fixtures }),
     }),
   },
-}) as { default: () => Promise<React.ReactElement> };
+}) as { default: (props: { searchParams: Promise<Record<string, never>> }) => Promise<React.ReactElement> };
 
 test("Mi Membresía muestra el pago, el vencimiento y el saldo en el celular", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   const css = readFileSync("src/app/globals.css", "utf8");
-  const markup = renderToStaticMarkup(await membershipPage());
+  const markup = renderToStaticMarkup(await membershipPage({ searchParams: Promise.resolve({}) }));
   await page.setContent(`<!doctype html><html lang="es-AR" data-theme="dark"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body>${markup}</body></html>`);
 
   await expect(page.getByRole("heading", { name: "Mi Membresía" })).toBeVisible();

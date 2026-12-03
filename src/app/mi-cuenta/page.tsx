@@ -4,6 +4,9 @@ import { BrandMark } from "@/components/brand/brand-mark";
 import { PasswordChangeForm } from "@/components/auth/password-change-form";
 import { ThemePicker } from "@/components/theme/theme-picker";
 import { productConfig, userClient } from "@/lib/product-auth/server";
+import { TransferSettings } from "@/components/payments/transfer-settings";
+import type { TransferDestination } from "@/lib/payments/transfer";
+import "../mi-membresia/transfer.css";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +21,7 @@ export default async function AdminPersonalAccount({ searchParams }: { searchPar
   if (profile.data.role !== "admin") return <main><h1>Acceso restringido</h1></main>;
 
   const query = await searchParams;
+  const destination = await client.rpc("cueva_transfer_destination", { p_admin: true });
   const fullName = user.user_metadata?.full_name;
   const email = user.email ?? "Cuenta de CUEVA";
   const displayName = typeof fullName === "string" && fullName.trim() ? fullName.trim() : email;
@@ -35,6 +39,7 @@ export default async function AdminPersonalAccount({ searchParams }: { searchPar
       logo={<BrandMark size={42} />} themePicker={<ThemePicker />}
       accountActions={actions} active="cuenta">
       <h1>Mi cuenta</h1>
+      {!destination.error && <TransferSettings initial={destination.data as TransferDestination | null}/>}
     </AdminShell>
   );
 }

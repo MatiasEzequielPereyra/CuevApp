@@ -13,6 +13,7 @@ export async function POST(request: Request) {
   const { data: { user }, error: authError } = await auth.auth.getUser();
   if (authError || !user) return reply({ message: "Ingresá para continuar." }, 401);
   const payload = await readRoutineJson(request, 1024);
+  if (payload?.expectedOwner !== user.id) return reply({ message: "La cuenta cambió. Volvé a abrir Mi Membresía." }, 403);
   if (!payload || !(payload.previous === null || (typeof payload.previous === "string" && uuid.test(payload.previous)))) {
     return reply({ message: "Cuota inválida. Actualizá Mi Membresía." }, 400);
   }
