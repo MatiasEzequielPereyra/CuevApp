@@ -152,7 +152,7 @@ function scenario({ user = { id: actor }, bytes = png(), available = true, stora
       receiptError: () => ({ status: 403, message: "Acceso restringido" }),
     },
   });
-  const payload = { id, period, extension: "png", type: "image/png", size: bytes.length, hash: sha(bytes) };
+  const payload = { expectedOwner: actor, id, period, extension: "png", type: "image/png", size: bytes.length, hash: sha(bytes) };
   const send = (action, override = {}, requestOrigin = origin) => POST(new Request(`${origin}/api/comprobantes`, {
     method: "POST", headers: { origin: requestOrigin, "content-type": "application/json" },
     body: JSON.stringify({ ...payload, action, uploadId, ...override }),
@@ -178,6 +178,8 @@ test("file, metadata, origin and cross-member failures do not create presentatio
   assert.equal((await fixture.send("prepare", { size: 10485761 })).status, 413);
   assert.equal((await fixture.send("prepare", { extension: "pdf" })).status, 415);
   assert.equal((await fixture.send("prepare", { period: id })).status, 403);
+  assert.equal((await fixture.send("prepare", { expectedOwner: id })).status, 403);
+  assert.equal((await fixture.send("submit", { expectedOwner: undefined })).status, 403);
   assert.equal((await fixture.send("prepare", {}, "https://other.example.test")).status, 403);
   assert.equal((await fixture.send("submit", { hash: "0".repeat(64) })).status, 422);
   assert.equal(fixture.signatures.length, 0);

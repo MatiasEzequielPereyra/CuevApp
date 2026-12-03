@@ -102,7 +102,7 @@ function RenewalDetails({ data, owner, canTransfer }: { data: RenewalSnapshot; o
   </>;
 }
 
-function PeriodDetails({ period, files }: { period: MembershipPeriod; files?: ReceiptPeriod | undefined }) {
+function PeriodDetails({ period, files, owner }: { period: MembershipPeriod; files?: ReceiptPeriod | undefined; owner: string }) {
   return <>
     <dl className="membership-details">
       <div className="membership-balance"><dt>Saldo pendiente</dt><dd>{pesos(period.balance)}</dd></div>
@@ -133,7 +133,7 @@ function PeriodDetails({ period, files }: { period: MembershipPeriod; files?: Re
         </li>)}
       </ul>}
       {BigInt(period.balance) > 0n && !files.receipts.some(receipt => receipt.state === "pending") &&
-        <ReceiptUpload key={files.id} period={files.id}/>}
+        <ReceiptUpload key={`${owner}:${files.id}`} period={files.id} owner={owner}/>}
     </section>}
   </>;
 }
@@ -175,7 +175,7 @@ export default async function MembershipPage({ searchParams }: { searchParams: P
             <h2 id="membership-current-title">Cuota de este mes</h2>
             {data.current && <span className="student-status" data-status={data.current.status}>{statuses[data.current.status]}</span>}
           </div>
-          {data.current ? <PeriodDetails period={data.current} files={files?.[data.current.month]}/> : <p>El gimnasio todavía no registró la cuota de este mes.</p>}
+          {data.current ? <PeriodDetails period={data.current} files={files?.[data.current.month]} owner={user.id}/> : <p>El gimnasio todavía no registró la cuota de este mes.</p>}
         </section>
         <section className="membership-card membership-account">
           <h2>Estado de membresía</h2>
@@ -192,7 +192,7 @@ export default async function MembershipPage({ searchParams }: { searchParams: P
             <span>{monthFormat.format(new Date(period.month))}</span>
             <span className="student-status" data-status={period.status}>{statuses[period.status]}</span>
           </summary>
-          <PeriodDetails period={period} files={files?.[period.month]}/>
+          <PeriodDetails period={period} files={files?.[period.month]} owner={user.id}/>
         </details>)}
       </section>
     </> : null}

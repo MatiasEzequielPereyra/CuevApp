@@ -27,7 +27,7 @@ export function TransferPayment({ owner, onReceipt, onSharedFile }: {
   const [bank, setBank] = useState(false);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
-  const currentQuote = useRef<TransferQuote | null>(null);
+  const startedQuote = useRef<TransferQuote | null>(null);
 
   const consumeSharedFile = useRef(onSharedFile);
   useEffect(() => { consumeSharedFile.current = onSharedFile; }, [onSharedFile]);
@@ -85,8 +85,7 @@ export function TransferPayment({ owner, onReceipt, onSharedFile }: {
           setReturning(false);
           setMessage("Cambió la cuota o el destino. Si ya transferiste, revisá el comprobante antes de cargarlo.");
         } else {
-          currentQuote.current = current;
-          setQuote(current);
+          startedQuote.current = current;
           setReturning(true);
         }
       } catch { /* The manual flow works with storage disabled or offline. */ }
@@ -95,10 +94,14 @@ export function TransferPayment({ owner, onReceipt, onSharedFile }: {
     return () => { live = false; };
   }, [owner, storageKey]);
 
-  function forget() {
+  function clearContinuation() {
     try { localStorage.removeItem(storageKey); } catch { /* Storage can be disabled. */ }
-    currentQuote.current = null;
+    startedQuote.current = null;
     setReturning(false);
+  }
+
+  function forget() {
+    clearContinuation();
     setQuote(null);
     dialog.current?.close();
   }
@@ -115,10 +118,10 @@ export function TransferPayment({ owner, onReceipt, onSharedFile }: {
         setMessage("El pago ya no está disponible. Actualizá Mi Membresía.");
         return;
       }
-      if (currentQuote.current && transferFingerprint(currentQuote.current) !== transferFingerprint(current)) {
-        setMessage("El importe o los datos de transferencia cambiaron. Revisá los datos actualizados.");
+      if (startedQuote.current && transferFingerprint(startedQuote.current) !== transferFingerprint(current)) {
+        clearContinuation();
+        setMessage("El importe o el destino cambió. El recorrido anterior terminó. Revisá los datos actualizados.");
       }
-      currentQuote.current = current;
       setQuote(current);
       setBank(false);
       dialog.current?.showModal();
@@ -131,6 +134,7 @@ export function TransferPayment({ owner, onReceipt, onSharedFile }: {
   }
 
   function remember(current: TransferQuote) {
+    startedQuote.current = current;
     try { localStorage.setItem(storageKey, JSON.stringify({ started: Date.now(), fingerprint: transferFingerprint(current) })); }
     catch { /* Continuation remains available while the page is open. */ }
     setReturning(true);
@@ -147,7 +151,7 @@ export function TransferPayment({ owner, onReceipt, onSharedFile }: {
         setMessage("El pago ya no está disponible. Actualizá Mi Membresía.");
       } else if (transferFingerprint(current) !== transferFingerprint(quote)) {
         setQuote(current);
-        currentQuote.current = current;
+        clearContinuation();
         setMessage("Cambió el importe o el destino. Verificá los datos antes de transferir.");
       } else {
         remember(current);
@@ -168,10 +172,13 @@ export function TransferPayment({ owner, onReceipt, onSharedFile }: {
     {returning && <div className="transfer-return">
       <p><strong>¿Ya realizaste la transferencia?</strong></p>
       <button type="button" onClick={async () => {
+        const started = startedQuote.current;
+        if (!started) return;
         try {
           const current = await freshTransferQuote();
-          if (current && currentQuote.current && transferFingerprint(current) === transferFingerprint(currentQuote.current)) {
-            onReceipt(current);
+          if (startedQuote.current !== started) return;
+          if (current && transferFingerprint(current) === transferFingerprint(started)) {
+            onReceipt(started);
             return;
           }
           forget();

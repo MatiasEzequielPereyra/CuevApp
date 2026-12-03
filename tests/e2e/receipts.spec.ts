@@ -50,7 +50,7 @@ async function mount(page: Page, kind: "upload" | "review" | "preview", reload =
     }
     require("react-dom/client").createRoot(document.getElementById("root")).render(
       require("react").createElement(require(${JSON.stringify(kind)})[${JSON.stringify(kind === "upload" ? "ReceiptUpload" : kind === "review" ? "ReceiptReview" : "ReceiptPreview")}],
-        { id: "${id}", period: "${id}", today: "2026-11-07" })
+        { id: "${id}", owner: "${id}", period: "${id}", today: "2026-11-07" })
     );
   })();` });
 }

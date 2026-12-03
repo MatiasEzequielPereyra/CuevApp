@@ -11,7 +11,7 @@ export function TransferSettings({ initial }: { initial: TransferDestination | n
   const busy = useRef(false);
   return <section aria-labelledby="transfer-settings-heading">
     <h3 id="transfer-settings-heading">Datos para recibir transferencias</h3>
-    <form className="student-form" onSubmit={async event => {
+    <form className="student-form" method="post" action="/api/transferencia" onSubmit={async event => {
       event.preventDefault();
       if (busy.current) return;
       busy.current = true;

@@ -9,7 +9,7 @@ import { transferFingerprint, type TransferQuote } from "@/lib/payments/transfer
 import { freshTransferQuote, TransferPayment } from "@/components/payments/transfer-payment";
 
 export function ReceiptUpload({ period, expectedPrevious = null, owner, cents, due, canTransfer }: {
-  period: string | null; expectedPrevious?: string | null; owner?: string; cents?: string | undefined; due?: string | undefined; canTransfer?: boolean;
+  period: string | null; expectedPrevious?: string | null; owner: string; cents?: string | undefined; due?: string | undefined; canTransfer?: boolean;
 }) {
   const router = useRouter();
   const openedPeriod = useRef(period);
@@ -80,7 +80,7 @@ export function ReceiptUpload({ period, expectedPrevious = null, owner, cents, d
       if (!openedPeriod.current) {
         const response = await fetch("/api/membresia", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ previous: binding ? binding.previous : expectedPrevious }),
+          body: JSON.stringify({ expectedOwner: owner, previous: binding ? binding.previous : expectedPrevious }),
         });
         const prepared = await response.json();
         if (!response.ok || typeof prepared.period !== "string") {
@@ -88,7 +88,7 @@ export function ReceiptUpload({ period, expectedPrevious = null, owner, cents, d
         }
         openedPeriod.current = prepared.period;
       }
-      const payload = { id: operation.current, period: openedPeriod.current, extension: file.name.split(".").at(-1), type, size: file.size, hash };
+      const payload = { expectedOwner: owner, id: operation.current, period: openedPeriod.current, extension: file.name.split(".").at(-1), type, size: file.size, hash };
       const request = async (action: "prepare" | "submit", uploadId?: string, id = payload.id) => {
         const response = await fetch("/api/comprobantes", {
           method: "POST", headers: { "Content-Type": "application/json" },
@@ -123,9 +123,7 @@ export function ReceiptUpload({ period, expectedPrevious = null, owner, cents, d
       setDone(true);
       setFile(null);
       setPreview(null);
-      if (owner) {
-        try { localStorage.removeItem(`cueva:transfer:${owner}`); } catch { /* Storage is optional. */ }
-      }
+      try { localStorage.removeItem(`cueva:transfer:${owner}`); } catch { /* Storage is optional. */ }
       setMessage("Comprobante enviado. Pendiente de aprobación. Tu membresía se actualizará cuando el gimnasio confirme el pago.");
       router.refresh();
     } catch (error) {
@@ -164,10 +162,10 @@ export function ReceiptUpload({ period, expectedPrevious = null, owner, cents, d
         picker.current?.focus();
       }}>Cancelar</button>
     </section>}
-    <button disabled={pending || done || !file}>{pending ? "Procesando comprobante" : owner && canTransfer ? "Enviar comprobante" : "Presentar comprobante"}</button>
+    <button disabled={pending || done || !file}>{pending ? "Procesando comprobante" : canTransfer ? "Enviar comprobante" : "Presentar comprobante"}</button>
     {message && <p role="status">{message}</p>}
   </form>;
-  if (!owner || !canTransfer) return form;
+  if (!canTransfer) return form;
   return <>
     <TransferPayment owner={owner}
       onReceipt={quote => {
