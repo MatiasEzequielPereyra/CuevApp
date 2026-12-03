@@ -298,8 +298,30 @@ try {
   const [quota] = await memberRows();
   assert.ok(quota?.period_id);
   assert.equal((await db.query("select due_on::text from public.cueva_periods where id=$1", [quota.period_id])).rows[0].due_on, firstDue);
-  const tooLate = { op: randomUUID(), p: { ...winning.p, expected_revision: 2, due: clock.first } };
-  assert.equal((await api(admin.context, "/api/pagos", tooLate)).status(), 409);
+  phase = "correct the first open unpaid period";
+  await duesPage.reload();
+  const openDue = duesPage.getByLabel("Fecha límite de la primera cuota");
+  await expect(openDue).toHaveValue(firstDue);
+  await openDue.fill(clock.today);
+  await duesPage.getByLabel("Motivo", { exact: true }).fill("Corrección de cuota impaga");
+  await duesPage.getByRole("button", { name: "Guardar fecha límite" }).click();
+  await expect(duesPage.locator(`#first-due ~ p time[datetime="${clock.today}"]`)).toBeVisible();
+  const stale = { op: randomUUID(), p: { ...winning.p, expected_revision: 2, due: clock.first } };
+  assert.equal((await api(admin.context, "/api/pagos", stale)).status(), 409);
+  const { rows: [corrected] } = await db.query(`select p.due_on::text,p.cents::text,v.previous_due::text,
+    (select count(*)::integer from public.cueva_payments where period_id=p.id) as payments,
+    (select count(*)::integer from cueva_private.membership_cycle_events where period_id=p.id) as events
+    from public.cueva_periods p join cueva_private.membership_first_due_versions v on v.period_id=p.id
+    where p.id=$1 and v.revision=3`, [quota.period_id]);
+  assert.deepEqual(corrected, { due_on: clock.today, cents: quota.cents, previous_due: firstDue, payments: 0, events: 0 });
+  await page.reload();
+  await expect(page.locator(`time[datetime="${clock.today}"]`).first()).toBeVisible();
+  await expect(page.getByText("Sin vigencia confirmada")).toBeVisible();
+  const upcomingUrl = origin + "/pagos?vista=vencimientos&filtro=proximos";
+  await duesPage.goto(upcomingUrl);
+  const openFirstRow = duesPage.getByRole("link", { name: /Sintético, Alumno/ });
+  await expect(openFirstRow).toContainText("Primera cuota");
+  await evidence(duesPage, "primera-cuota-impaga-en-listado");
   const { rows: [receipt] } = await db.query("select id,state,payment_id from public.cueva_payment_receipts where period_id=$1", [quota.period_id]);
   assert.ok(receipt?.state === "pending" && receipt.payment_id === null);
   assert.equal((await memberRows()).length, 1);
@@ -335,6 +357,8 @@ try {
   }
   assert.equal((await api(student.context, "/api/comprobantes/revisar", review)).status(), 403);
   assert.equal((await api(admin.context, "/api/comprobantes/revisar", review)).status(), 200);
+  const partialCorrection = { op: randomUUID(), p: { ...winning.p, expected_revision: 3, due: clock.first } };
+  assert.equal((await api(admin.context, "/api/pagos", partialCorrection)).status(), 409);
   await page.reload();
   await expect(page.getByText("Sin vigencia confirmada")).toBeVisible();
   const partialQuote = await student.context.request.get(origin + "/api/transferencia");
@@ -465,6 +489,38 @@ try {
   phase = "roster across period months";
   await desk.goto(origin + "/alumnos?q=Hist%C3%B3rica");
   await expect(desk.getByText("Cuota: Al día", { exact: true })).toBeVisible();
+
+  phase = "dashboard and filtered upcoming list share the inclusive window";
+  const { rows: [window] } = await db.query(`select ($1::date-1)::text as yesterday,
+    ($1::date+3)::text as last,($1::date+4)::text as outside`, [clock.today]);
+  const { rows: [coverage] } = await db.query(`select expires_on::text from cueva_private.membership_cycle_events
+    where period_id=$1 and kind='settled'`, [quota.period_id]);
+  const moveCoverage = { op: randomUUID(), p: { kind: "renewal_due", period_id: quota.period_id, student_id: studentId,
+    expected_due: coverage.expires_on, due: window.last, reason: "Fecha de vigencia del caso de prueba" } };
+  assert.equal((await api(admin.context, "/api/pagos", moveCoverage)).status(), 200);
+  for (const [lastName, due] of [["Primero", clock.today], ["Anterior", window.yesterday],
+    ["Posterior", window.outside], ["Sinfecha", null]]) {
+    const id = randomUUID();
+    await db.query(`insert into public.cueva_students(id,first_name,last_name,email,joined_on)
+      values($1,'Caso',$2,$3,current_date)`, [id, lastName, `${id}@example.test`]);
+    if (due) assert.equal((await api(admin.context, "/api/pagos", { op: randomUUID(),
+      p: { kind: "renewal_first_due", student_id: id, expected_revision: 0, due, reason: "Ventana de prueba" },
+    })).status(), 200);
+  }
+  await desk.goto(origin + "/cuenta");
+  const soon = desk.getByRole("link", { name: /Próximos a vencer/ });
+  await expect(soon.locator("strong")).toHaveText("2");
+  await soon.click();
+  await expect(desk).toHaveURL(upcomingUrl);
+  const dueList = desk.getByRole("region", { name: "Próximos a vencer" });
+  await expect(dueList.getByRole("listitem")).toHaveCount(2);
+  await expect(dueList.getByRole("listitem").nth(0)).toContainText("Primero, Caso");
+  await expect(dueList.getByRole("listitem").nth(0)).toContainText("Primera cuota");
+  await expect(dueList.getByRole("listitem").nth(1)).toContainText("Sintético, Alumno");
+  await expect(dueList.getByRole("listitem").nth(1)).toContainText("Membresía");
+  const orderedDates = await dueList.locator("time").evaluateAll(nodes => nodes.map(node => node.getAttribute("datetime")));
+  assert.deepEqual(orderedDates, [clock.today, window.last]);
+  await evidence(desk, "proximos-vencimientos");
   console.log("PASS renewal: first deadline CAS and audit before a quota, web exit and manual receipts, settlement, roles and legacy adoption.");
 } catch (error) {
   const databaseCode = typeof error?.code === "string" && /^[0-9A-Z]{5}$/.test(error.code) ? ` SQLSTATE ${error.code}.` : "";

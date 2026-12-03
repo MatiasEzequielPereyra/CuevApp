@@ -95,7 +95,7 @@ export function AdminDashboard(props: AdminProps & { summary?: AdminHomeSummary 
     { label: "Alumnos activos", value: props.summary?.activeStudents ?? null, href: "/alumnos", hint: "Ver alumnos", icon: "users" },
     ...(props.summary?.renewal ? [
       { label: "Alumnos al día", value: props.summary.renewal.current, href: "/alumnos", hint: "Ver alumnos", icon: "users" as const },
-      { label: "Próximos a vencer", value: props.summary.renewal.expiring, href: "/pagos?vista=vencimientos", hint: "Ver vencimientos", icon: "wallet" as const },
+      { label: "Próximos a vencer", value: props.summary.renewal.expiring, href: "/pagos?vista=vencimientos&filtro=proximos", hint: "Ver vencimientos", icon: "wallet" as const },
       { label: "Membresías vencidas", value: props.summary.renewal.overdue, href: "/pagos?vista=vencimientos", hint: "Ver vencimientos", icon: "wallet" as const },
     ] : [{ label: "Períodos con saldo", value: props.summary?.pendingPeriods ?? null, href: "/pagos", hint: "Ver pagos", icon: "wallet" as const }]),
     { label: "Comprobantes pendientes", value: props.summary?.pendingReceipts ?? null, href: "/pagos/comprobantes", hint: "Revisar", icon: "file" },

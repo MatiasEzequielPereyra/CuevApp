@@ -95,11 +95,16 @@ los menús de Android/iPhone físicos sigue pendiente.
 ## Primera cuota y salida al banco
 
 En **Pagos → Vencimientos**, el administrador puede guardar la fecha límite
-y su motivo mientras la ficha activa carezca de períodos. Cada cambio queda
-en el historial con revisión, actor y fecha. Si otra sesión guarda primero
-o se abre la cuota en paralelo, la edición anterior se rechaza. La cuota se
-abre recién en el flujo que la necesita y toma la fecha configurada. El
-inicio de vigencia sigue siendo la fecha efectiva del pago completo.
+y su motivo antes de abrir la primera cuota y mientras esa cuota siga abierta
+sin pagos registrados. Cada cambio queda en el historial con revisión, actor
+y fecha. Una revisión desactualizada se rechaza. Al corregir una cuota abierta
+se conserva el período, el importe y el saldo. La vigencia sigue comenzando
+en la fecha efectiva del pago completo.
+
+**Próximos a vencer** incluye el plazo configurado de la primera cuota
+pendiente y las vigencias confirmadas que terminan desde hoy hasta dentro de
+tres días, inclusive, en horario de Buenos Aires. La tarjeta y su listado
+usan la misma consulta. Cada alumno aparece una vez, por fecha más próxima.
 
 En **Pagar**, **Ver datos para transferir** muestra el titular, alias e
 importe. El CBU/CVU se muestra si está guardado. Abrir, cerrar, copiar y
@@ -120,8 +125,10 @@ físicos. [Documentación oficial de enlaces de retorno](https://www.mercadopago
 ### Publicación del vencimiento de primera cuota
 
 1. Verificar la aplicación de FIN-001 y las migraciones de FIN-002. Aplicar
-   `20261203140958_cueva_first_membership_due.sql` de forma separada. Instala
-   un historial vacío y mantiene las firmas de la lectura y apertura de cuota.
+   `20261203140958_cueva_first_membership_due.sql` y después
+   `20261203182255_cueva_upcoming_dues_and_open_first_due.sql`. La primera
+   crea el historial y la segunda conserva sus filas. Se mantienen las
+   firmas de lectura, apertura y guardado de vencimiento.
 2. Verificar permisos de la nueva escritura y que la migración conserve los
    conteos de cuotas y pagos. Publicar luego el código de este cambio.
 3. En caso de reversión de aplicación, conservar el esquema y las revisiones
