@@ -376,16 +376,16 @@ test("block adapter maps matched exercises and prescriptions without losing pair
   assert.ok(output.plan);
   assert.equal(output.plan.version, 2);
   assert.equal(output.plan.days[0].name, "Día 1");
-  assert.equal(output.plan.days[0].blocks.length, 3);
-  assert.equal(output.plan.days[0].blocks[0].rounds, 4);
-  assert.equal(output.plan.days[0].blocks[0].exercises[0].exercise_id, "bench");
-  assert.equal(output.plan.days[0].blocks[0].exercises[0].reps, "8");
-  assert.equal(output.plan.days[0].blocks[0].exercises[0].weight_kg, 40);
-  assert.match(output.plan.days[0].blocks[0].exercises[0].note, /Descanso: 90 seconds/);
-  assert.doesNotMatch(output.plan.days[0].blocks[0].exercises[0].note, /Banco plano con barra/);
+  assert.equal(output.plan.days[0].blocks.length, 4);
+  assert.equal(output.plan.days[0].blocks[1].rounds, 4);
+  assert.equal(output.plan.days[0].blocks[1].exercises[0].exercise_id, "bench");
+  assert.equal(output.plan.days[0].blocks[1].exercises[0].reps, "8");
+  assert.equal(output.plan.days[0].blocks[1].exercises[0].weight_kg, 40);
+  assert.match(output.plan.days[0].blocks[1].exercises[0].note, /Descanso: 90 seconds/);
+  assert.doesNotMatch(output.plan.days[0].blocks[1].exercises[0].note, /Banco plano con barra/);
   assert.equal(output.plan.days[0].blocks[1].exercises.length, 2);
-  assert.equal(output.plan.days[0].blocks[2].exercises[0].mode, "time");
-  assert.equal(output.plan.days[0].blocks[2].exercises[0].duration, 45);
+  assert.equal(output.plan.days[0].blocks[3].exercises[0].mode, "time");
+  assert.equal(output.plan.days[0].blocks[3].exercises[0].duration, 45);
   assert.equal(output.needsCoachReview, false);
 });
 
@@ -415,7 +415,7 @@ test("block adapter retains progressions and unclassified text for coach review"
     "A. Banco plano con barra",
     "SEMANA 1 l 4x4",
     "SEMANA 2 l 4x6",
-    "Recordar técnica estricta",
+    "Nota: Recordar técnica estricta",
   ].join("\n");
   const ir = parseRoutineIntermediateRepresentation(source, catalog);
   const output = toBlockRoutineOutput(ir, () => "generated");
@@ -423,7 +423,7 @@ test("block adapter retains progressions and unclassified text for coach review"
   assert.ok(output.plan);
   assert.equal(output.needsCoachReview, true);
   assert.ok(output.preservedText.includes("Objetivo: fuerza"));
-  assert.ok(output.preservedText.includes("Recordar técnica estricta"));
+  assert.ok(output.preservedText.includes("Nota: Recordar técnica estricta"));
   assert.ok(output.preservedText.includes("SEMANA 1 l 4x4"));
   assert.match(output.plan.days[0].blocks[0].exercises[0].note, /SEMANA 2 l 4x6/);
   assert.ok(output.issues.some(issue => issue.code === "unclassified-text"));
