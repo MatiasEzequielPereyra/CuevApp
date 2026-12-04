@@ -37,9 +37,10 @@ export function parseCivilDate(
     ?? /^(\d{2})(\d{2})(\d{2}|\d{4})$/.exec(value);
   if (!parts) throw new Error("Ingresá la fecha en formato DD/MM/AA.");
   const [, day, month, year = ""] = parts;
-  const iso = `${year.length === 2 ? "20" + year : year}-${month}-${day}`;
+  const yearValue = year.length === 2 ? "20" + year : year;
+  const iso = `${yearValue}-${month}-${day}`;
   const date = new Date(`${iso}T00:00:00Z`);
-  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== iso) {
+  if (yearValue === "0000" || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== iso) {
     throw new Error("Ingresá una fecha válida en formato DD/MM/AA.");
   }
   if (min && iso < min) throw new Error(`La fecha debe ser desde el ${editableDate(min)}.`);

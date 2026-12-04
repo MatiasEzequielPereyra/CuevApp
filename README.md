@@ -3,11 +3,11 @@
 Aplicación de CUEVA para gestionar alumnos, membresías y entrenamientos. La
 versión pública está en [cueva-gym.vercel.app](https://cueva-gym.vercel.app).
 
-## Estado verificado — 3 de diciembre de 2026
+## Estado verificado — 4 de diciembre de 2026
 
 La [entrega #114](https://github.com/MatiasEzequielPereyra/CuevApp/pull/114)
 está publicada. Supabase tiene 56 migraciones registradas. El
-[checkpoint](docs/engineering/checkpoint.md#estado-operativo--2026-12-03)
+[checkpoint](docs/engineering/checkpoint.md#estado-operativo--2026-12-04)
 registra el commit servido, las pruebas y los próximos pasos.
 
 - **Acceso:** ingreso por correo, invitación administrativa, registro personal,
@@ -30,7 +30,7 @@ registra el commit servido, las pruebas y los próximos pasos.
   [Operación de avisos](docs/operations/CUEVA-STUDENT-NOTICES.md).
 
 Para retomar el desarrollo, sincronizá `main` desde GitHub y revisá el
-[backlog actualizado](docs/engineering/backlog.md#trabajo-actual--2026-12-03)
+[backlog actualizado](docs/engineering/backlog.md#trabajo-actual--2026-12-04)
 y los [PR abiertos](https://github.com/MatiasEzequielPereyra/CuevApp/pulls).
 El trabajo de Rutinas está documentado en el
 [encargo CUEVA-RUTINAS-UX-001](docs/engineering/CUEVA-RUTINAS-UX-001.md).
@@ -53,6 +53,13 @@ el contexto y el protocolo general. El ejecutor no publica, integra ni despliega
 
 Usar Node 22.14.0 y npm 10.9.2. La interfaz base se puede iniciar sin `.env` ni
 cuentas. Los recorridos autenticados usan las pruebas de Supabase local.
+
+Desde un checkout limpio en otra computadora, sincronizá el punto de partida.
+
+```sh
+git switch main
+git pull --ff-only origin main
+```
 
 ```sh
 npm ci

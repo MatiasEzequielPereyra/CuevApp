@@ -1,10 +1,10 @@
 # Backlog de CUEVA
 
-## Trabajo actual — 2026-12-03
+## Trabajo actual — 2026-12-04
 
 | Trabajo | Estado |
 | --- | --- |
-| [CUEVA-RUTINAS-UX-001](CUEVA-RUTINAS-UX-001.md) | Encargo vigente. Mejorar las acciones visuales y permitir eliminar la rutina completa con una confirmación. |
+| [CUEVA-RUTINAS-UX-001](CUEVA-RUTINAS-UX-001.md) | [PR #116](https://github.com/MatiasEzequielPereyra/CuevApp/pull/116) en borrador al verificar. Ajusta la presentación y el retiro completo de rutinas con una confirmación. |
 | [Adaptadores de salida de rutinas, PR #115](https://github.com/MatiasEzequielPereyra/CuevApp/pull/115) | Borrador observado. Revisar el estado antes de trabajar sobre los mismos archivos. |
 | Recordatorios financieros | Código y esquema disponibles. Activación programada y prueba de recepción pendientes. |
 | Transferencia desde apps bancarias | Selector de comprobantes disponible. Apertura directa de Mercado Pago, precarga y menú Compartir en teléfonos físicos pendientes de verificación. |
@@ -12,7 +12,7 @@
 
 La renovación individual, el pago por alias, la edición de la primera cuota y
 la tarjeta de próximos vencimientos ya están operativos según el
-[checkpoint](checkpoint.md#estado-operativo--2026-12-03). Las secciones
+[checkpoint](checkpoint.md#estado-operativo--2026-12-04). Las secciones
 anteriores a esta fecha se conservan como historial.
 
 ## Estado histórico reconciliado — 2026-11-24

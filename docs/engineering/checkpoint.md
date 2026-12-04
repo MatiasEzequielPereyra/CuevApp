@@ -1,6 +1,6 @@
 # Checkpoint CUEVA
 
-## Estado operativo — 2026-12-03
+## Estado operativo — 2026-12-04
 
 La última publicación comprobada durante este relevamiento fue
 `df0581ab67005102863c67c90fd181a3ec9a1954` en Vercel, con el
@@ -31,7 +31,7 @@ muestra como `DD/MM/AA`, con ejemplo `03/12/26`. Los formularios normalizan
 la entrada a ISO antes de enviar. Las fechas civiles y las marcas de tiempo
 conservan, respectivamente, su día y la zona horaria de Buenos Aires.
 
-El [backlog](backlog.md#trabajo-actual--2026-12-03) y el
+El [backlog](backlog.md#trabajo-actual--2026-12-04) y el
 [encargo de Rutinas](CUEVA-RUTINAS-UX-001.md) orientan el próximo incremento.
 Las secciones siguientes documentan estados históricos de otros cierres.
 
