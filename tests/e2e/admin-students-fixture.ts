@@ -5,6 +5,7 @@ import { join, relative, resolve, sep } from "node:path";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { BrowserContext } from "@playwright/test";
 import type { Student } from "../../src/components/students/student-form";
+import type { RoutineActiveState } from "../../src/lib/routines/active";
 
 const adminId = "11111111-1111-4111-8111-111111111111";
 const invitedId = "22222222-2222-4222-8222-222222222222";
@@ -23,7 +24,7 @@ async function readJson(request: IncomingMessage) {
 
 type ExtraRoute = (request: IncomingMessage, url: URL) => Promise<{ body: unknown; status?: number } | undefined>;
 
-export async function studentFixture(extraRoute?: ExtraRoute) {
+export async function studentFixture(extraRoute?: ExtraRoute, activeRoutine?: (studentId: string) => RoutineActiveState | undefined) {
   const rows = new Map<string, Student>();
   const invitations = new Map<string, string>();
   const protectedIds = new Set<string>();
@@ -76,7 +77,7 @@ export async function studentFixture(extraRoute?: ExtraRoute) {
       }
       if (path === "/rpc/cueva_routine_active_states") {
         const { p_students } = await readJson(request) as { p_students: string[] };
-        return json(response, p_students.map(student_id => ({
+        return json(response, p_students.map(student_id => activeRoutine?.(student_id) ?? ({
           student_id, draft_revision: draftStudentIds.has(student_id) ? 1 : 0,
           retired_revision: 0, publication_id: publishedStudentIds.has(student_id) ? student_id : null,
         })));

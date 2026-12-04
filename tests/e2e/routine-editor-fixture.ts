@@ -40,6 +40,10 @@ export function routineEditorFixture() {
   let publicationReadError = false;
   return {
     studentUser, operations, saveOperationIds,
+    activeState(studentId: string) {
+      if (studentId !== "44444444-4444-4444-8444-444444444444" || draft.revision === 0) return undefined;
+      return { student_id: studentId, draft_revision: draft.revision, retired_revision: 0, publication_id: publication?.id ?? null };
+    },
     setStaleDraft(value: boolean) { staleDraft = value; },
     setStaleTemplate(value: boolean) { staleTemplate = value; },
     setPublicationReadError(value: boolean) { publicationReadError = value; },
@@ -62,10 +66,6 @@ export function routineEditorFixture() {
         case "/cueva_routine_templates": return { body: [starter] };
         case "/cueva_routine_drafts": return { body: asRow(draft.revision ? draft : null) };
         case "/cueva_routine_publications": return { body: asRow(publication) };
-        case "/rpc/cueva_routine_active_states": return { body: [{
-          student_id: "44444444-4444-4444-8444-444444444444", draft_revision: draft.revision,
-          retired_revision: 0, publication_id: publication?.id ?? null,
-        }] };
         case "/cueva_routine_text_drafts": {
           const kind = url.searchParams.get("kind")?.replace("eq.", "") ?? "draft";
           const row = kind === "draft" ? draftText && { ...draftText, revision: draftText.revision + (staleDraft ? 1 : 0) }

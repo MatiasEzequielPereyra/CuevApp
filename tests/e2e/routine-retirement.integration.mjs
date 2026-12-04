@@ -46,7 +46,7 @@ export async function verifyRoutineRetirement({ db, origin, page, pupil, admin, 
   await expect(dialog).not.toContainText("Mi rutina");
   await dialog.getByRole("button", { name: "Cancelar" }).click();
   await expect(openDelete(page)).toBeFocused();
-  await expect(page.locator('textarea[aria-label="Rutina en texto libre"]')).toHaveValue("Borrador sintético");
+  await expect(page.locator("#routine-free-text")).toHaveValue("Borrador sintético");
   assert.equal((await db.query("select count(*)::int as count from cueva_private.routine_retirements where student_id=$1", [draftOnly])).rows[0].count, 0);
 
   dialog = await showConfirmation(page, "Caso Borrador");
@@ -56,7 +56,7 @@ export async function verifyRoutineRetirement({ db, origin, page, pupil, admin, 
   }) : route.continue());
   await openDelete(dialog).click();
   await expect(dialog.getByRole("alert")).toContainText("Podés reintentar");
-  await expect(page.locator('textarea[aria-label="Rutina en texto libre"]')).toHaveValue("Borrador sintético");
+  await expect(page.locator("#routine-free-text")).toHaveValue("Borrador sintético");
   assert.equal((await db.query("select content from public.cueva_routine_drafts where student_id=$1", [draftOnly])).rows[0].content, "Borrador sintético");
   await page.unroute(path);
   await openDelete(dialog).click();
