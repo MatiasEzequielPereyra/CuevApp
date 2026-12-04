@@ -88,7 +88,12 @@ export async function verifyRoutineRetirement({ db, origin, page, pupil, admin, 
     await released;
     await route.continue();
   });
-  await textarea(stale).fill("Edición de la pestaña anterior");
+  const staleText = textarea(stale);
+  const previousText = await staleText.inputValue();
+  const suffix = " Edición de la pestaña anterior";
+  await staleText.press("Control+End");
+  await stale.keyboard.insertText(suffix);
+  await expect(staleText).toHaveValue(previousText + suffix);
   await requestArrived;
   try {
     const { rows: [before] } = await db.query(`select
@@ -128,7 +133,7 @@ export async function verifyRoutineRetirement({ db, origin, page, pupil, admin, 
     const oldSave = stale.waitForResponse(response => response.url() === path && response.request().method() === "POST");
     releaseRequest();
     assert.equal((await oldSave).status(), 409);
-    await expect(textarea(stale)).toHaveValue("Edición de la pestaña anterior");
+    await expect(staleText).toHaveValue(previousText + suffix);
     await stale.getByRole("button", { name: "Comparar versión guardada" }).click();
     await expect(stale.getByText("Esta rutina fue eliminada.", { exact: false })).toBeVisible();
     await expect(stale.getByRole("button", { name: "Guardar mi borrador sobre esta revisión" })).toHaveCount(0);
