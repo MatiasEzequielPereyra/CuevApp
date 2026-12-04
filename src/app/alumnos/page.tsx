@@ -204,8 +204,8 @@ export default async function Students({ searchParams }: { searchParams: Promise
   // Separate literal selects keep PostgREST's TypeScript parser accurate.
   // The anti-join filters before the limit and returns no publication rows.
   const filteredQuery = client.from("cueva_students")
-    .select("id,first_name,last_name,email,dni,joined_on,active,cueva_routine_publications(student_id)", derivedFilter ? { count: "exact" } : {})
-    .eq("active", true).is("cueva_routine_publications", null)
+    .select("id,first_name,last_name,email,dni,joined_on,active,cueva_active_routine_publications(student_id)", derivedFilter ? { count: "exact" } : {})
+    .eq("active", true).is("cueva_active_routine_publications", null)
     .order("last_name").order("id").limit(limit);
   const normalQuery = client.from("cueva_students")
     .select("id,first_name,last_name,email,dni,joined_on,active", derivedFilter ? { count: "exact" } : {})

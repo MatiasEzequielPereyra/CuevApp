@@ -17,7 +17,7 @@ const routines = routineEditorFixture();
 
 test.beforeAll(async () => {
   origin = "http://127.0.0.1:3234";
-  fixture = await studentFixture(routines.handle);
+  fixture = await studentFixture(routines.handle, routines.activeState);
   app = startStudentsApp(origin, fixture.endpoint);
   await expect.poll(async () => {
     if (app.processHandle.exitCode !== null) throw new Error(`El servidor de Alumnos salió con código ${app.processHandle.exitCode}.`);

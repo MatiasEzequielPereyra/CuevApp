@@ -14,6 +14,7 @@ export type RoutineMention = { exercise_id: string; start: number; end: number; 
 export type Note = {
   content: string;
   revision: number;
+  retiredRevision?: number;
   title?: string;
   plan?: Plan | null;
   format?: RoutineFormat;

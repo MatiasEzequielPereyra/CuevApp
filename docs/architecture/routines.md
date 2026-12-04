@@ -52,6 +52,31 @@ ficha/revisión/texto/actor. Operaciones distintas de la misma revisión devuelv
 el snapshot ya existente. Doble clic, concurrencia y reintento no agregan versiones.
 Una nueva revisión no reemplaza la publicada hasta una acción explícita.
 
+## CUEVA-RUTINAS-UX-001 · Retiro de la rutina activa
+
+El editor administrador muestra una confirmación con el nombre del alumno.
+El retiro exige la revisión del borrador y el UUID de la publicación activa
+vistos en el editor. El servidor registra la operación y el actor bajo el
+mismo bloqueo de guardado y publicación. Un reenvío idéntico conserva su
+resultado y una revisión anterior recibe un conflicto.
+
+El retiro vacía el borrador y el documento de texto en una revisión nueva.
+Conservar esa revisión permite rechazar guardados de pestañas anteriores sin
+reservar ni volver a usar una revisión de publicación. La lectura del alumno,
+los videos y el registro de entrenamientos usan la misma revisión publicada
+vigente. Una publicación anterior al retiro no vuelve a aparecer. Los
+registros de entrenamiento, sus referencias y las publicaciones inmutables
+se conservan. Una rutina nueva empieza vacía y requiere publicar para que el
+alumno la vea.
+
+Aplicar primero `20261203185639_cueva_retire_active_routine.sql`. Confirmar
+que el historial empieza vacío y que las publicaciones actuales siguen
+visibles. Publicar después la aplicación con Rutinas y la operación DELETE.
+En una reversión de la aplicación se conserva la migración y sus cortes de
+revisión. La lectura del alumno sigue respetando el retiro y el servidor
+rechaza guardados anteriores. La interfaz de administración anterior puede
+mostrar estados históricos porque precede a la consulta de rutina activa.
+
 ## Editor y recuperación
 
 El editor mantiene texto local y base confirmada por separado. Permite solo un

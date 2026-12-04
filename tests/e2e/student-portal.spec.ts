@@ -84,7 +84,7 @@ const deniedClient = (role: "admin" | "alumno" = "admin") => ({
     if (role === "admin" && table === "cueva_payment_receipts") return {
       select: () => ({ eq: async () => ({ count: 0, error: null }) }),
     };
-    if (role === "admin" && table === "cueva_routine_publications") return {
+    if (role === "admin" && table === "cueva_active_routine_publications") return {
       select: () => ({ limit: async () => ({ data: [], count: 0, error: null }) }),
     };
     throw Error(`Unexpected fixture table: ${table}`);

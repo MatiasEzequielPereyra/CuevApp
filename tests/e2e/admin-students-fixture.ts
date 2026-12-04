@@ -5,6 +5,7 @@ import { join, relative, resolve, sep } from "node:path";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { BrowserContext } from "@playwright/test";
 import type { Student } from "../../src/components/students/student-form";
+import type { RoutineActiveState } from "../../src/lib/routines/active";
 
 const adminId = "11111111-1111-4111-8111-111111111111";
 const invitedId = "22222222-2222-4222-8222-222222222222";
@@ -23,7 +24,7 @@ async function readJson(request: IncomingMessage) {
 
 type ExtraRoute = (request: IncomingMessage, url: URL) => Promise<{ body: unknown; status?: number } | undefined>;
 
-export async function studentFixture(extraRoute?: ExtraRoute) {
+export async function studentFixture(extraRoute?: ExtraRoute, activeRoutine?: (studentId: string) => RoutineActiveState | undefined) {
   const rows = new Map<string, Student>();
   const invitations = new Map<string, string>();
   const protectedIds = new Set<string>();
@@ -50,14 +51,12 @@ export async function studentFixture(extraRoute?: ExtraRoute) {
         const activeFilter = url.searchParams.get("active");
         const selectedIds = url.searchParams.get("id")?.startsWith("in.(") ? url.searchParams.get("id")!.slice(4, -1).split(",") : null;
         const overview = url.searchParams.get("select")?.includes("cueva_student_invitations(state,user_id)");
-        const withoutRoutine = url.searchParams.get("cueva_routine_publications") === "is.null";
-        if (withoutRoutine && !url.searchParams.get("select")?.includes("cueva_routine_publications(student_id)")) return json(response, { message: "Missing embedded relation" }, 400);
+        const withoutRoutine = url.searchParams.get("cueva_active_routine_publications") === "is.null";
+        if (withoutRoutine && !url.searchParams.get("select")?.includes("cueva_active_routine_publications(student_id)")) return json(response, { message: "Missing embedded relation" }, 400);
         const result = [...rows.values()].filter(row =>
           (!activeFilter || row.active === (activeFilter === "eq.true")) && (!withoutRoutine || !publishedStudentIds.has(row.id)) && (selectedIds ? selectedIds.includes(row.id) : !id || id === row.id) && (!pattern || [row.first_name, row.last_name, row.email, row.dni]
             .some(value => value?.toLowerCase().includes(pattern))));
         const projected = overview ? result.map(row => ({ id: row.id,
-          cueva_routine_publications: publishedStudentIds.has(row.id) ? [{ student_id: row.id }] : [],
-          cueva_routine_drafts: draftStudentIds.has(row.id) ? { student_id: row.id } : null,
           cueva_student_invitations: invitations.has(row.id) ? { state: invitations.get(row.id), user_id: invitedId } : null,
         })) : result;
         const limited = projected.slice(0, Number(url.searchParams.get("limit") ?? projected.length));
@@ -75,6 +74,18 @@ export async function studentFixture(extraRoute?: ExtraRoute) {
       if (path === "/rpc/cueva_billing_snapshot") {
         const { student } = await readJson(request);
         return json(response, billingSnapshots.get(student) ?? { prices: [], periods: [] });
+      }
+      if (path === "/rpc/cueva_routine_active_states") {
+        const { p_students } = await readJson(request) as { p_students: string[] };
+        return json(response, p_students.map(student_id => activeRoutine?.(student_id) ?? ({
+          student_id, draft_revision: draftStudentIds.has(student_id) ? 1 : 0,
+          retired_revision: 0, publication_id: publishedStudentIds.has(student_id) ? student_id : null,
+        })));
+      }
+      if (path === "/cueva_active_routine_publications") {
+        const publications = [...publishedStudentIds].map(student_id => ({ student_id }));
+        response.setHeader("content-range", publications.length ? `0-${publications.length - 1}/${publications.length}` : "*/0");
+        return json(response, publications);
       }
       if (["/cueva_due_schedules", "/cueva_due_date_audit", "/cueva_due_date_attempts", "/cueva_routine_templates"].includes(path)) {
         return json(response, []);

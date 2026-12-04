@@ -40,6 +40,10 @@ export function routineEditorFixture() {
   let publicationReadError = false;
   return {
     studentUser, operations, saveOperationIds,
+    activeState(studentId: string) {
+      if (studentId !== "44444444-4444-4444-8444-444444444444" || draft.revision === 0) return undefined;
+      return { student_id: studentId, draft_revision: draft.revision, retired_revision: 0, publication_id: publication?.id ?? null };
+    },
     setStaleDraft(value: boolean) { staleDraft = value; },
     setStaleTemplate(value: boolean) { staleTemplate = value; },
     setPublicationReadError(value: boolean) { publicationReadError = value; },
