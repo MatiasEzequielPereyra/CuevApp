@@ -75,6 +75,11 @@ export async function verifyRoutineRetirement({ db, origin, page, pupil, admin, 
   await capture(page, "listado-movil-oscuro");
   await publishedRow.getByRole("link", { name: "Abrir rutina" }).click();
 
+  await textarea(page).press("Control+End");
+  await page.keyboard.insertText(" Borrador aún sin publicar");
+  await expect(editor(page).getByText("Borrador guardado", { exact: true })).toBeVisible();
+  await expect(editor(page).getByText("Cambios sin publicar.", { exact: false })).toBeVisible();
+
   // An uncommitted autosave is held in another tab until the deletion commits.
   const stale = await page.context().newPage();
   await stale.goto(`${origin}/rutinas?alumno=${studentId}`);
@@ -99,11 +104,13 @@ export async function verifyRoutineRetirement({ db, origin, page, pupil, admin, 
     const { rows: [before] } = await db.query(`select
       (select revision from public.cueva_routine_drafts where student_id=$1) as revision,
       (select id from public.cueva_routine_publications where student_id=$1 order by draft_revision desc limit 1) as publication,
+      (select max(draft_revision) from public.cueva_routine_publications where student_id=$1) as published_revision,
       (select count(*)::int from public.cueva_routine_publications where student_id=$1) as publications,
       (select count(*)::int from public.cueva_workout_entries where student_id=$1) as workouts,
       (select count(*)::int from public.cueva_exercises) as exercises,
       (select count(*)::int from public.cueva_routine_templates) as templates`, [studentId]);
     assert.ok(before.publications > 1 && before.workouts > 0);
+    assert.ok(before.revision > before.published_revision, "the unpublished draft has a newer revision than the active publication");
     const deletePayload = { id: studentId, revision: before.revision, publication: before.publication, operation: randomUUID() };
     const unauthenticated = await fetch(path, { method: "DELETE", headers: { Origin: origin, "Content-Type": "application/json" },
       body: JSON.stringify(deletePayload) });
