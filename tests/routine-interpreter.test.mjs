@@ -356,8 +356,8 @@ test("block adapter maps matched exercises and prescriptions without losing pair
   ];
   const source = [
     "Día 1",
-    "Eec: Movilidad de cadera",
-    "A. Banco plano con barra 4x8 con 40kg descanso 90seg",
+    "Eec: Movilidad de cadera 2x10",
+    "A. Banco plano con barra 4x8 con 40kg",
     "B. Press militar + vuelos laterales 3x12",
     "C. Plancha 3x45seg",
   ].join("\n");
