@@ -2,7 +2,7 @@ import type { PlanV2 } from "./types.ts";
 import type { RoutineIntermediateRepresentation, RoutineIREntry } from "./routine-ir.ts";
 
 export type RoutineAdapterIssue = {
-  code: "missing-exercise" | "ambiguous-exercise" | "unclassified-text" | "empty-entry";
+  code: "missing-exercise" | "ambiguous-exercise" | "unclassified-text" | "empty-entry" | "incomplete-prescription" | "preserved-in-note";
   message: string;
   sourceText: string;
   candidateIds?: string[];
@@ -99,13 +99,30 @@ export function toBlockRoutineOutput(
       if (unresolved.length) return [];
 
       const prescription = entry.prescription;
+      if (prescription.sets === null || (!prescription.duration && prescription.reps === null)) {
+        issues.push({
+          code: "incomplete-prescription",
+          message: "Faltan series o repeticiones/duración para completar la estructura por bloques.",
+          sourceText: entry.sourceText,
+        });
+      }
+
+      const note = entryNote(entry);
+      if (note) {
+        issues.push({
+          code: "preserved-in-note",
+          message: "Hay indicaciones que se conservaron en la nota del ejercicio y requieren revisión del coach.",
+          sourceText: entry.sourceText,
+        });
+      }
+
       const exercises = entry.exercises.map(exercise => {
         if (exercise.resolution.status !== "matched") return null;
         const base = {
           id: createId(),
           exercise_id: exercise.resolution.exerciseId,
           name: exercise.sourceName,
-          note: entryNote(entry),
+          note,
         };
         return prescription.duration
           ? {
@@ -158,15 +175,14 @@ export function toBlockRoutineOutput(
   const preservedText = [
     ...ir.unclassifiedText,
     ...ir.days.flatMap(day => [...day.warmup, ...day.sections.flatMap(section => section.entries)])
-      .flatMap(entry => entry.progressions.map(item => item.sourceText)),
+      .map(entryNote)
+      .filter(Boolean),
   ];
 
   return {
     format: "blocks",
     plan: hasUnresolvedExercise ? null : { version: 2, days },
-    needsCoachReview: ir.needsCoachReview || issues.length > 0
-      || ir.days.some(day => [...day.warmup, ...day.sections.flatMap(section => section.entries)]
-        .some(entry => entry.progressions.length > 0)),
+    needsCoachReview: ir.needsCoachReview || issues.length > 0,
     issues,
     preservedText,
   };
