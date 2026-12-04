@@ -452,11 +452,12 @@ test("el listado de rutinas permite reintentar la carga del estado", async ({ pa
   fixture.draftStudentIds.add(longId);
   fixture.setRoutineStateError(true);
   await page.goto(`${origin}/rutinas`);
-  await expect(page.getByRole("alert")).toContainText("No pudimos cargar el estado de las rutinas.");
+  const stateError = page.getByRole("region", { name: "Alumnos" }).getByRole("alert");
+  await expect(stateError).toHaveText("No pudimos cargar el estado de las rutinas.");
   await expect(page.getByRole("button", { name: "Eliminar rutina", exact: true })).toHaveCount(0);
   fixture.setRoutineStateError(false);
   await page.getByRole("button", { name: "Reintentar", exact: true }).click();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(stateError).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Eliminar rutina", exact: true })).toBeVisible();
 });
 

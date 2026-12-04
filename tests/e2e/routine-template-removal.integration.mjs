@@ -111,7 +111,8 @@ export async function verifyTemplateRemoval({ db, origin, page, pupil, admin, le
     const late = stale.waitForResponse(response => response.url() === endpoint && response.request().method() === "POST");
     release();
     assert.equal((await late).status(), 409);
-    await expect(stale.getByRole("alert")).toContainText("Esta plantilla fue eliminada");
+    const staleEditor = stale.getByRole("region", { name: "Editor de plantilla" });
+    await expect(staleEditor.getByRole("alert")).toContainText("Esta plantilla fue eliminada");
     await expect(stale.getByLabel("Título de la plantilla")).toHaveValue("Edición atrasada");
     const comparison = stale.waitForResponse(response => response.url() === `${endpoint}?id=${listId}&kind=template`);
     await stale.getByRole("button", { name: "Comparar versión guardada" }).click();
@@ -126,7 +127,8 @@ export async function verifyTemplateRemoval({ db, origin, page, pupil, admin, le
       (select text_content from public.cueva_routine_text_drafts where kind='draft' and owner_id=$2) as copied`, [listId, studentId]);
     assert.deepEqual(stored, { templates: 0, template_documents: 0, copied: copiedText });
     await picker.getByRole("button", { name: "Copiar al borrador" }).click();
-    await expect(picker.getByRole("alert")).toContainText("La plantilla cambió o fue eliminada");
+    await expect(picker.getByRole("region", { name: "Editor de rutina" }).getByRole("alert"))
+      .toContainText("La plantilla cambió o fue eliminada");
     await picker.getByRole("button", { name: "Reintentar", exact: true }).click();
     await expect(select).toBeEnabled();
     await expect(select.locator(`option[value="${listId}"]`)).toHaveCount(0);
