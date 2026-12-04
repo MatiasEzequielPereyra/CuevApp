@@ -172,12 +172,22 @@ export function toBlockRoutineOutput(
 
   const hasUnresolvedExercise = issues.some(issue =>
     issue.code === "missing-exercise" || issue.code === "ambiguous-exercise" || issue.code === "empty-entry");
-  const preservedText = [
+  const allEntries = ir.days.flatMap(day => [
+    ...day.warmup,
+    ...day.sections.flatMap(section => section.entries),
+  ]);
+  const preservedText = [...new Set([
     ...ir.unclassifiedText,
-    ...ir.days.flatMap(day => [...day.warmup, ...day.sections.flatMap(section => section.entries)])
-      .map(entryNote)
-      .filter(Boolean),
-  ];
+    ...allEntries.flatMap(entry => {
+      const unresolved = entry.exercises.length === 0
+        || entry.exercises.some(exercise => exercise.resolution.status !== "matched");
+      const note = entryNote(entry);
+      return [
+        ...(unresolved ? [entry.sourceText] : []),
+        ...(note ? [note] : []),
+      ];
+    }),
+  ])];
 
   return {
     format: "blocks",
