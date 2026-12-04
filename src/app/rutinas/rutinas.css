@@ -2,6 +2,7 @@
 .routine-roster { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
 .routine-roster-item {
   display: flex;
+  gap: 8px 12px;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
@@ -10,9 +11,31 @@
   border-radius: 10px;
   background: var(--dash-panel-alt);
 }
-.routine-roster-item > div { min-width: 0; overflow-wrap: anywhere; }
+.routine-roster-item > :is(div,strong) { min-width: 0; overflow-wrap: anywhere; }
+.routine-roster-item > .billing-actions { flex-wrap: wrap; }
 .routine-roster-item p { margin-top: .25rem; }
 .routine-admin-page :is(a,button,summary):focus-visible {
   outline: 3px solid var(--dash-accent);
   outline-offset: 3px;
 }
+.routine-admin-page button.routine-danger {
+  color: var(--dash-text);
+  background: var(--dash-panel);
+  border-color: #bd6169;
+  min-height: 44px;
+}
+.routine-admin-page button.routine-danger:not(:disabled):hover { border-color: var(--dash-text); background: var(--dash-panel-alt); }
+.routine-delete-dialog {
+  width: min(32rem, calc(100% - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border: 1px solid var(--dash-border);
+  border-radius: 14px;
+  color: var(--dash-text);
+  background: var(--dash-panel);
+  overflow-wrap: anywhere;
+}
+.routine-delete-dialog::backdrop { background: rgb(0 0 0 / 65%); }
+.routine-delete-dialog[open] { display: grid; gap: 1rem; }
+.routine-delete-dialog p { line-height: 1.5; }
+.routine-delete-dialog [role="alert"] { border-inline-start: 3px solid #bd6169; padding-inline-start: .75rem; }
