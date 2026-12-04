@@ -88,7 +88,8 @@ se registra su identificador retirado y se eliminan la fila y su documento de
 texto. El guardado usa el mismo bloqueo y rechaza ese identificador, incluso
 si el cliente antiguo intenta guardar con revisión cero. Copiar una plantilla
 crea contenido independiente, que permanece en la rutina del alumno. El
-selector consulta las plantillas vigentes cada vez que se vuelve a abrir.
+selector consulta las plantillas vigentes al abrir y comprueba la selección
+antes de copiarla, incluso si el selector quedó abierto en otra pestaña.
 
 Verificar primero la migración de retiro de rutinas de #116. Aplicar después
 `20261204130845_cueva_retire_routine_templates.sql`, comprobar el acceso de

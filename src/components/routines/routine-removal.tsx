@@ -21,7 +21,6 @@ export function RoutineRemoval({ target, disabled, beforeOpen, onClose, onRemove
   const cancel = useRef<HTMLButtonElement>(null);
   const attempt = useRef<{ key: string; operation: string } | null>(null);
   const pending = useRef(false);
-  const confirmed = useRef<number | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [removed, setRemoved] = useState(false);
   const [error, setError] = useState("");
@@ -30,6 +29,16 @@ export function RoutineRemoval({ target, disabled, beforeOpen, onClose, onRemove
   const template = target.kind === "template";
   const label = template ? "Eliminar plantilla" : "Eliminar rutina";
   const publication = target.kind === "routine" ? target.publication : null;
+
+  function close(revision?: number) {
+    dialog.current?.close();
+    onClose?.();
+    if (revision === undefined) { trigger.current?.focus(); return; }
+    if (onRemoved) { onRemoved(revision); return; }
+    setRemoved(true);
+    if (listHeading) document.getElementById(listHeading)?.focus();
+    router.refresh();
+  }
 
   async function remove() {
     if (pending.current || !dialog.current?.open) return;
@@ -49,8 +58,7 @@ export function RoutineRemoval({ target, disabled, beforeOpen, onClose, onRemove
         setError(typeof result.message === "string" ? result.message : fallback);
         return;
       }
-      confirmed.current = result.revision;
-      dialog.current.close();
+      close(result.revision);
     } catch { setError(fallback); }
     finally { pending.current = false; setDeleting(false); }
   }
@@ -59,26 +67,21 @@ export function RoutineRemoval({ target, disabled, beforeOpen, onClose, onRemove
     <button ref={trigger} className="billing-action routine-danger" type="button" aria-haspopup="dialog"
       disabled={disabled || removed} onClick={() => {
         if (!dialog.current || (beforeOpen && !beforeOpen())) return;
-        confirmed.current = null;
         setError("");
         dialog.current.showModal();
         cancel.current?.focus();
       }}>{label}</button>
     <dialog ref={dialog} className="routine-delete-dialog" aria-labelledby={title} aria-describedby={description}
-      onCancel={event => { if (pending.current) event.preventDefault(); }} onClose={() => {
-        onClose?.();
-        if (confirmed.current === null) { trigger.current?.focus(); return; }
-        if (onRemoved) { onRemoved(confirmed.current); return; }
-        setRemoved(true);
-        if (listHeading) document.getElementById(listHeading)?.focus();
-        router.refresh();
+      onCancel={event => {
+        event.preventDefault();
+        if (!pending.current) close();
       }}>
       <h2 id={title}>{template ? `${label}: ${target.name}` : `${label} de ${target.name}`}</h2>
       <p id={description}>{template ? "La plantilla dejará de estar disponible. Las rutinas creadas a partir de ella se conservan."
         : <>Se eliminará el borrador. {publication && "La versión publicada dejará de estar disponible en Mi rutina."}</>}</p>
       {error && <p role="alert">{error}</p>}
       <div className="billing-actions">
-        <button ref={cancel} className="billing-action" type="button" disabled={deleting} onClick={() => dialog.current?.close()}>Cancelar</button>
+        <button ref={cancel} className="billing-action" type="button" disabled={deleting} onClick={() => close()}>Cancelar</button>
         <button className="billing-action routine-danger" type="button" disabled={deleting} onClick={() => void remove()}>
           {deleting ? "Eliminando…" : label}
         </button>

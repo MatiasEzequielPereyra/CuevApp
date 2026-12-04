@@ -198,22 +198,38 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
       const response = await fetch(`/api/rutinas?templates=1&offset=${offset}`, { cache: "no-store", signal: AbortSignal.timeout(15000) });
       const result = await response.json();
       if (!response.ok) { setTemplateLoadError(result.message); return; }
-      setAvailableTemplates(previous => offset ? [...new Map([...previous, ...result.templates].map((item: Template) => [item.id, item])).values()] : result.templates);
+      const received: Template[] = result.templates;
+      setAvailableTemplates(previous => offset ? [...new Map([...previous, ...received].map(item => [item.id, item])).values()] : received);
       setMoreTemplates(result.more);
-      if (!offset) setSelected("");
+      if (!offset) setSelected(previous => received.some(item => item.id === previous) ? previous : "");
     } catch { setTemplateLoadError("No pudimos cargar las plantillas."); }
     finally { templateRequestActive.current = false; setLoadingTemplates(false); }
   }
 
-  function applyTemplate() {
+  async function applyTemplate() {
     const chosen = availableTemplates.find(item => item.id === selected);
-    if (!chosen || loadingTemplates || templateLoadError || publishing || status === "conflict") return;
-    if ((local.content || local.plan || (local.text_content ?? "").trim() || (local.mentions?.length ?? 0) > 0) && !window.confirm("¿Reemplazar el contenido del borrador con esta plantilla? La publicación actual se conserva.")) return;
-    edit({ ...local, content: chosen.content, plan: chosen.plan ? copyPlan(chosen.plan) : null, format: chosen.format ?? "blocks", text_content: chosen.text_content ?? "", mentions: chosen.mentions ?? [] });
-    if (templatePicker.current) {
-      templatePicker.current.open = false;
-      templatePicker.current.querySelector("summary")?.focus();
-    }
+    if (!chosen || templateRequestActive.current || templateLoadError || publishing || status === "conflict") return;
+    templateRequestActive.current = true;
+    setLoadingTemplates(true);
+    try {
+      const response = await fetch(`/api/rutinas?id=${chosen.id}&kind=template`, { cache: "no-store", signal: AbortSignal.timeout(15000) });
+      const result = await response.json();
+      if (!response.ok) { setTemplateLoadError(result.message); return; }
+      if (result.note.revision !== chosen.revision) {
+        setSelected("");
+        setTemplateLoadError("La plantilla cambió o fue eliminada. Actualizá la lista de plantillas.");
+        return;
+      }
+      const draft = current.current;
+      if ((draft.content || draft.plan || (draft.text_content ?? "").trim() || (draft.mentions?.length ?? 0) > 0)
+        && !window.confirm("¿Reemplazar el contenido del borrador con esta plantilla? La publicación actual se conserva.")) return;
+      edit({ ...draft, content: chosen.content, plan: chosen.plan ? copyPlan(chosen.plan) : null, format: chosen.format ?? "blocks", text_content: chosen.text_content ?? "", mentions: chosen.mentions ?? [] });
+      if (templatePicker.current) {
+        templatePicker.current.open = false;
+        templatePicker.current.querySelector("summary")?.focus();
+      }
+    } catch { setTemplateLoadError("No pudimos comprobar que la plantilla siga disponible."); }
+    finally { templateRequestActive.current = false; setLoadingTemplates(false); }
   }
 
   if (templateRemoved) return <p role="status">Plantilla eliminada.</p>;
@@ -268,7 +284,7 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
           <summary className="billing-action">Usar plantilla</summary>
           {loadingTemplates && <p role="status">Cargando plantillas…</p>}
           {templateLoadError ? <><p role="alert">{templateLoadError}</p><button type="button" onClick={() => void loadTemplates(0)}>Reintentar</button></>
-            : availableTemplates.length ? <><label htmlFor="routine-template">Plantilla</label><select id="routine-template" disabled={loadingTemplates} value={selected} onChange={event => setSelected(event.target.value)}><option value="">Elegí una plantilla</option>{availableTemplates.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select><button type="button" disabled={!selected || loadingTemplates || publishing || status === "conflict"} onClick={applyTemplate}>Copiar al borrador</button></>
+            : availableTemplates.length ? <><label htmlFor="routine-template">Plantilla</label><select id="routine-template" disabled={loadingTemplates} value={selected} onChange={event => setSelected(event.target.value)}><option value="">Elegí una plantilla</option>{availableTemplates.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select><button type="button" disabled={!selected || loadingTemplates || publishing || status === "conflict"} onClick={() => void applyTemplate()}>Copiar al borrador</button></>
               : !loadingTemplates && <p>Todavía no hay plantillas.</p>}
           {moreTemplates && !templateLoadError && <button type="button" disabled={loadingTemplates}
             onClick={() => void loadTemplates(availableTemplates.length)}>Mostrar más plantillas</button>}

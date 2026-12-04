@@ -45,6 +45,8 @@ export async function verifyTemplateRemoval({ db, origin, page, pupil, admin, le
     await expect(picker.getByText("Borrador guardado", { exact: true })).toBeVisible();
     const copiedDraft = picker.getByRole("textbox", { name: "Rutina en texto libre" });
     await expect(copiedDraft).toHaveValue(copiedText);
+    await summary.click();
+    await select.selectOption(listId);
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ colorScheme: "light" });
@@ -123,7 +125,9 @@ export async function verifyTemplateRemoval({ db, origin, page, pupil, admin, le
       (select count(*)::int from public.cueva_routine_text_drafts where kind='template' and owner_id=$1) as template_documents,
       (select text_content from public.cueva_routine_text_drafts where kind='draft' and owner_id=$2) as copied`, [listId, studentId]);
     assert.deepEqual(stored, { templates: 0, template_documents: 0, copied: copiedText });
-    await summary.click();
+    await picker.getByRole("button", { name: "Copiar al borrador" }).click();
+    await expect(picker.getByRole("alert")).toContainText("La plantilla cambió o fue eliminada");
+    await picker.getByRole("button", { name: "Reintentar", exact: true }).click();
     await expect(select).toBeEnabled();
     await expect(select.locator(`option[value="${listId}"]`)).toHaveCount(0);
     await expect(select.locator(`option[value="${editorId}"]`)).toHaveCount(1);
