@@ -3,34 +3,37 @@
 Aplicación de CUEVA para gestionar alumnos, membresías y entrenamientos. La
 versión pública está en [cueva-gym.vercel.app](https://cueva-gym.vercel.app).
 
-## Estado verificado — 1 de diciembre de 2026
+## Estado verificado — 4 de diciembre de 2026
 
-Según la evidencia de producción reportada el 1 de diciembre en el PR #107,
-Vercel servía `2a8880f` y Supabase registraba 45 migraciones, incluidas las de
-historial, edición y auditoría de entrenamientos. Es una foto histórica, no una
-nueva comprobación alojada ni una afirmación sobre el despliegue vigente.
+La [entrega #114](https://github.com/MatiasEzequielPereyra/CuevApp/pull/114)
+está publicada. Supabase tiene 56 migraciones registradas. El
+[checkpoint](docs/engineering/checkpoint.md#estado-operativo--2026-12-04)
+registra el commit servido, las pruebas y los próximos pasos.
 
 - **Acceso:** ingreso por correo, invitación administrativa, registro personal,
   recuperación de contraseña y opción «Mantener sesión iniciada». El DNI se
   usa sólo como dato opcional de la ficha.
-- **Administración:** Inicio, gestión de alumnos, cuotas, pagos, vencimientos,
-  comprobantes, catálogo, videos, edición y publicación de rutinas.
+- **Administración:** gestión de alumnos, cuotas, pagos, vencimientos,
+  comprobantes, catálogo, videos, edición y publicación de rutinas. La tarjeta
+  **Próximos a vencer** abre una lista filtrada desde hoy hasta dentro de tres
+  días. Incluye primeras cuotas con fecha configurada y membresías vigentes
+  que terminan en ese plazo.
 - **Portal del alumno:** rutinas asignadas, registro e historial de
   entrenamientos, membresía, comprobantes y avisos.
-- **Entrenamientos:** las pruebas en producción cubrieron guardado, historial,
-  edición administrativa, auditoría, borrado propio y aislamiento entre dos
-  alumnos. En esa revisión, editar o borrar con una revisión anterior podía agotar el
-  tiempo de espera. El PR #108 integra la corrección de código SQL; su aplicación
-  y aceptación en la base alojada no se verificaron en esta revisión.
-- **Avisos:** las rutinas y los comunicados tienen envío Push programado.
-  La evidencia previa reporta la recepción de una prueba individual en un celular;
-  no se repitió la prueba de entrega.
+- **Membresías y transferencias:** renovación individual activa. La vigencia
+  comienza con el pago completo confirmado. El gimnasio puede habilitar el
+  pago por transferencia con titular y alias. El CBU/CVU es opcional y el
+  comprobante queda pendiente de aprobación. El administrador puede configurar
+  el plazo de la primera cuota, incluso si ya está abierta y sigue sin pagos.
+- **Avisos:** sigue activo el job de avisos de rutinas y comunicados. Los
+  recordatorios automáticos de membresía siguen pendientes de activación.
   [Operación de avisos](docs/operations/CUEVA-STUDENT-NOTICES.md).
 
-Quedan pendientes la renovación mensual individual de membresías, el envío
-programado de recordatorios de cuotas y el uso de rutinas sin conexión.
-Los informes del 19 y 24 de noviembre son referencias históricas.
-[PR y estado de revisión](https://github.com/MatiasEzequielPereyra/CuevApp/pulls).
+Para retomar el desarrollo, sincronizá `main` desde GitHub y revisá el
+[backlog actualizado](docs/engineering/backlog.md#trabajo-actual--2026-12-04)
+y los [PR abiertos](https://github.com/MatiasEzequielPereyra/CuevApp/pulls).
+El trabajo de Rutinas está documentado en el
+[encargo CUEVA-RUTINAS-UX-001](docs/engineering/CUEVA-RUTINAS-UX-001.md).
 
 ## Orden de lectura
 
@@ -50,6 +53,13 @@ el contexto y el protocolo general. El ejecutor no publica, integra ni despliega
 
 Usar Node 22.14.0 y npm 10.9.2. La interfaz base se puede iniciar sin `.env` ni
 cuentas. Los recorridos autenticados usan las pruebas de Supabase local.
+
+Desde un checkout limpio en otra computadora, sincronizá el punto de partida.
+
+```sh
+git switch main
+git pull --ff-only origin main
+```
 
 ```sh
 npm ci

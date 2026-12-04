@@ -5,6 +5,7 @@ import { BillingForm } from "@/components/payments/billing-form";
 import { DueDateManager } from "@/components/payments/due-date-manager";
 import { ThemePicker } from "@/components/theme/theme-picker";
 import { pesos, type Period, type Snapshot } from "@/lib/payments/money";
+import { formatCivilDate } from "@/lib/payments/civil-date";
 import { readRenewal, readTransition, renewalInterfaceEnabled, type TransitionPreview, type UpcomingDue } from "@/lib/payments/membership";
 import { buenosAiresDate } from "@/lib/students/date";
 import { studentSearchFilter } from "@/lib/students/search";
@@ -12,14 +13,9 @@ import { studentAdmin } from "@/lib/students/server";
 
 export const dynamic = "force-dynamic";
 
-const dateFormatter = new Intl.DateTimeFormat("es-AR", {
-  dateStyle: "medium",
-  timeZone: "UTC",
-});
-
 const movementTimeFormatter = new Intl.DateTimeFormat("es-AR", {
-  dateStyle: "short",
-  timeStyle: "medium",
+  day: "2-digit", month: "2-digit", year: "2-digit",
+  hour: "2-digit", minute: "2-digit", second: "2-digit",
   timeZone: "America/Argentina/Buenos_Aires",
 });
 
@@ -51,7 +47,7 @@ function PeriodCard({ period, studentId, actorId, today, month, renewal }: {
   return (
     <article className="billing-panel billing-period-card" aria-labelledby={headingId}>
       <div className="billing-row">
-        <h3 id={headingId}>{renewal ? `Cuota del ${dateFormatter.format(new Date(period.due_on))}` : `Período ${period.month.slice(0, 7)}`}</h3>
+        <h3 id={headingId}>{renewal ? `Cuota del ${formatCivilDate(period.due_on)}` : `Período ${period.month.slice(0, 7)}`}</h3>
         <span className="billing-status" data-state={balance <= 0n ? "paid" : overdue ? "overdue" : "pending"}>
           {balance <= 0n ? "Pagado" : overdue ? "Vencido" : "Pendiente"}
         </span>
@@ -64,7 +60,7 @@ function PeriodCard({ period, studentId, actorId, today, month, renewal }: {
         </div>
         <div className="billing-period-due">
           <dt>Vencimiento</dt>
-          <dd><time dateTime={period.due_on}>{dateFormatter.format(new Date(`${period.due_on}T00:00:00Z`))}</time></dd>
+          <dd><time dateTime={period.due_on}>{formatCivilDate(period.due_on)}</time></dd>
         </div>
         <div><dt>Total</dt><dd>{pesos(period.cents)}</dd></div>
         <div><dt>Pagado</dt><dd>{pesos(period.paid)}</dd></div>
@@ -84,7 +80,7 @@ function PeriodCard({ period, studentId, actorId, today, month, renewal }: {
             {period.payments.map(payment => (
               <li key={payment.id}>
                 <strong>{pesos(payment.cents)} · {payment.reversal ? "Anulado" : "Confirmado"}</strong>
-                <p>{payment.paid_on} · {payment.method}</p>
+                <p>{formatCivilDate(payment.paid_on)} · {payment.method}</p>
                 <p>Confirmó: {payment.actor}</p>
                 <p>Registrado: {movementTimeFormatter.format(new Date(payment.recorded_at))}</p>
                 {payment.reversal ? (
@@ -149,7 +145,7 @@ export default async function Payments({ searchParams }: {
                   <Link href={studentHref(item.id)}>
                     <strong>{item.last_name}, {item.first_name}</strong>
                     <small>{item.kind === "first_due" ? "Primera cuota" : "Membresía"}</small>
-                    <time dateTime={item.due_on}>{dateFormatter.format(new Date(item.due_on))}</time>
+                    <time dateTime={item.due_on}>{formatCivilDate(item.due_on)}</time>
                   </Link>
                 </li>
               ))}</ul>}
@@ -256,7 +252,7 @@ export default async function Payments({ searchParams }: {
                   && <section className="billing-panel" aria-labelledby="first-due">
                   <h2 id="first-due">Vencimiento de la primera cuota</h2>
                   {canSetFirstDue && <>
-                      <p>{editableFirstDue ? <>Fecha límite vigente <time dateTime={editableFirstDue}>{dateFormatter.format(new Date(editableFirstDue))}</time></>
+                      <p>{editableFirstDue ? <>Fecha límite vigente <time dateTime={editableFirstDue}>{formatCivilDate(editableFirstDue)}</time></>
                         : "Todavía no hay una fecha límite configurada."}</p>
                       <p>La vigencia de la membresía comienza con el pago completo confirmado.</p>
                       <BillingForm kind="renewal_first_due" studentId={student} month={month} today={today} actorId={user.id}
@@ -266,8 +262,8 @@ export default async function Payments({ searchParams }: {
                     <summary className="billing-text-action">Historial de la primera cuota</summary>
                     <ol className="billing-movements">
                       {cycle.first_due_history.map(entry => <li key={entry.revision}>
-                        <strong><time dateTime={entry.due_on}>{dateFormatter.format(new Date(entry.due_on))}</time></strong>
-                        {entry.previous_due && <p>Antes: <time dateTime={entry.previous_due}>{dateFormatter.format(new Date(entry.previous_due))}</time></p>}
+                        <strong><time dateTime={entry.due_on}>{formatCivilDate(entry.due_on)}</time></strong>
+                        {entry.previous_due && <p>Antes: <time dateTime={entry.previous_due}>{formatCivilDate(entry.previous_due)}</time></p>}
                         <p>{entry.reason}</p>
                         <time dateTime={entry.recorded_at}>{movementTimeFormatter.format(new Date(entry.recorded_at))}</time>
                       </li>)}
@@ -280,13 +276,13 @@ export default async function Payments({ searchParams }: {
                     <p>El historial requiere conciliación antes de abrir otra cuota.</p>
                     {cycle.reconciliation ? <details>
                       <summary>Conciliar pago confirmado</summary>
-                      <p>Pago efectivo: <time dateTime={cycle.reconciliation.paid_on}>{cycle.reconciliation.paid_on}</time>.</p>
-                      <p>{cycle.reconciliation.decision === "preserve_granted_coverage" ? "Se conserva la vigencia ya otorgada para no modificar renovaciones posteriores." : "La vigencia se calcula desde el pago confirmado y la cuota anterior."} Hasta <time dateTime={cycle.reconciliation.expires_on}>{cycle.reconciliation.expires_on}</time>. No se modifican los pagos ni se cobra nuevamente.</p>
+                      <p>Pago efectivo: <time dateTime={cycle.reconciliation.paid_on}>{formatCivilDate(cycle.reconciliation.paid_on)}</time>.</p>
+                      <p>{cycle.reconciliation.decision === "preserve_granted_coverage" ? "Se conserva la vigencia ya otorgada para no modificar renovaciones posteriores." : "La vigencia se calcula desde el pago confirmado y la cuota anterior."} Hasta <time dateTime={cycle.reconciliation.expires_on}>{formatCivilDate(cycle.reconciliation.expires_on)}</time>. No se modifican los pagos ni se cobra nuevamente.</p>
                       {cycle.enabled ? <BillingForm kind="renewal_reconcile" studentId={student} periodId={cycle.reconciliation.period_id}
                         fingerprint={cycle.reconciliation.fingerprint} month={month} today={today} actorId={user.id}/> : <p>La conciliación está pausada.</p>}
                     </details> : transition?.state === "adoptable" ? <details>
                       <summary>Incorporar cuota histórica pagada</summary>
-                      <p>Con el pago efectivo del <time dateTime={transition.paid_on}>{transition.paid_on}</time> se registra vigencia hasta el <time dateTime={transition.expires_on}>{transition.expires_on}</time>.</p>
+                      <p>Con el pago efectivo del <time dateTime={transition.paid_on}>{formatCivilDate(transition.paid_on)}</time> se registra vigencia hasta el <time dateTime={transition.expires_on}>{formatCivilDate(transition.expires_on)}</time>.</p>
                       <p>El historial se incorpora usando la cuota y los pagos existentes.</p>
                       {transition.enabled
                         ? <BillingForm kind="renewal_adopt" studentId={student} periodId={transition.period_id}
@@ -294,7 +290,7 @@ export default async function Payments({ searchParams }: {
                         : <p>La incorporación está pausada.</p>}
                     </details> : transition && <p>{transitionReasons[transition.state]}</p>}
                   </> : <>
-                    <p>Vencimiento confirmado {cycle.expires_on ? <time dateTime={cycle.expires_on}>{cycle.expires_on}</time> : "—"}</p>
+                    <p>Vencimiento confirmado {cycle.expires_on ? <time dateTime={cycle.expires_on}>{formatCivilDate(cycle.expires_on)}</time> : "—"}</p>
                     {!dueDatesView && cycle.enabled && cycle.state === "offered" &&
                       <details><summary>Registrar pago en efectivo</summary>
                         <p>{cycle.balance ? `Saldo ${pesos(cycle.balance)}` : cycle.price ? `Importe ${pesos(cycle.price)}` : ""}</p>

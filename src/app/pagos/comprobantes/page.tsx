@@ -16,7 +16,8 @@ type QueueEntry = Receipt & {
   period: { month: string };
 };
 const submittedDate = new Intl.DateTimeFormat("es-AR", {
-  dateStyle: "short", timeStyle: "short", timeZone: "America/Argentina/Buenos_Aires",
+  day: "2-digit", month: "2-digit", year: "2-digit",
+  hour: "2-digit", minute: "2-digit", timeZone: "America/Argentina/Buenos_Aires",
 });
 
 export default async function ReceiptQueue({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

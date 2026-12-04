@@ -28,8 +28,9 @@ type Membership = {
 };
 
 const statuses = { paid: "Al día", overdue: "Vencida", pending: "Pendiente" };
-const dateFormat = new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeZone: "UTC" });
-const receiptDateFormat = new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeZone: "America/Argentina/Buenos_Aires" });
+const shortDate = { day: "2-digit", month: "2-digit", year: "2-digit" } as const;
+const dateFormat = new Intl.DateTimeFormat("es-AR", { ...shortDate, timeZone: "UTC" });
+const receiptDateFormat = new Intl.DateTimeFormat("es-AR", { ...shortDate, timeZone: "America/Argentina/Buenos_Aires" });
 const monthFormat = new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric", timeZone: "UTC" });
 
 function PaymentDate({ value }: { value: string }) {
