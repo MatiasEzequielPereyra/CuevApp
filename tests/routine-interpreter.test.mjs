@@ -400,6 +400,8 @@ test("block adapter refuses to emit a partial plan when an exercise is missing o
     "missing-exercise",
   ]);
   assert.equal(output.needsCoachReview, true);
+  assert.ok(output.preservedText.includes("Press banca barra 3x8"));
+  assert.ok(output.preservedText.includes("Ejercicio inventado 4x10"));
 });
 
 test("block adapter retains progressions and unclassified text for coach review", () => {
