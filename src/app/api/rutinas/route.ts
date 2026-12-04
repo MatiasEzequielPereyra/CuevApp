@@ -116,18 +116,23 @@ export async function DELETE(req: Request) {
   const client = await studentAdmin();
   if (!client) return reply({ message: "Acceso restringido." }, 403);
   const p = await readRoutineJson(req, 1024);
-  if (!p || typeof p.id !== "string" || !uuid.test(p.id) || typeof p.operation !== "string" || !uuid.test(p.operation)
+  const template = p?.kind === "template";
+  if (!p || (p.kind !== undefined && p.kind !== "routine" && !template)
+    || typeof p.id !== "string" || !uuid.test(p.id) || typeof p.operation !== "string" || !uuid.test(p.operation)
     || !Number.isInteger(p.revision) || p.revision < 0 || p.revision > 2147483646
-    || !(p.publication === null || (typeof p.publication === "string" && uuid.test(p.publication)))) {
-    return reply({ message: "La identificación de la rutina no es válida." }, 400);
+    || (template ? p.revision === 0 || p.publication !== null
+      : !(p.publication === null || (typeof p.publication === "string" && uuid.test(p.publication))))) {
+    return reply({ message: "La identificación para eliminar no es válida." }, 400);
   }
-  const { data, error } = await client.rpc("cueva_routine_retire", {
+  const { data, error } = template ? await client.rpc("cueva_routine_template_retire", {
+    p_template: p.id, p_revision: p.revision, p_operation: p.operation,
+  }) : await client.rpc("cueva_routine_retire", {
     p_student: p.id, p_revision: p.revision, p_publication: p.publication, p_operation: p.operation,
   });
-  if (error?.code === "PT409") return reply({ message: "La rutina cambió. Recargá el editor antes de eliminarla." }, 409);
+  if (error?.code === "PT409") return reply({ message: `${template ? "La plantilla cambió" : "La rutina cambió"}. Recargá la página antes de eliminarla.` }, 409);
   if (error?.code === "42501") return reply({ message: "Acceso restringido." }, 403);
   if (error || typeof data !== "number" || !Number.isInteger(data) || data <= p.revision) {
-    return reply({ message: "No pudimos confirmar la eliminación. Conservamos tu editor. Podés reintentar." }, 503);
+    return reply({ message: "No pudimos confirmar la eliminación. Podés reintentar." }, 503);
   }
   return reply({ revision: data });
 }

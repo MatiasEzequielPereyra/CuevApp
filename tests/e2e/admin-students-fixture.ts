@@ -34,6 +34,7 @@ export async function studentFixture(extraRoute?: ExtraRoute, activeRoutine?: (s
   const events: string[] = [];
   let failLoad = false;
   let failSave = false;
+  let failRoutineState = false;
 
   const service = createServer(async (request, response) => {
     const url = new URL(request.url!, "http://127.0.0.1");
@@ -76,6 +77,7 @@ export async function studentFixture(extraRoute?: ExtraRoute, activeRoutine?: (s
         return json(response, billingSnapshots.get(student) ?? { prices: [], periods: [] });
       }
       if (path === "/rpc/cueva_routine_active_states") {
+        if (failRoutineState) return json(response, { message: "Synthetic routine state failure" }, 503);
         const { p_students } = await readJson(request) as { p_students: string[] };
         return json(response, p_students.map(student_id => activeRoutine?.(student_id) ?? ({
           student_id, draft_revision: draftStudentIds.has(student_id) ? 1 : 0,
@@ -133,6 +135,7 @@ export async function studentFixture(extraRoute?: ExtraRoute, activeRoutine?: (s
     rows, invitations, protectedIds, publishedStudentIds, draftStudentIds, billingSnapshots, events, endpoint,
     setLoadError: (value: boolean) => { failLoad = value; },
     setSaveError: (value: boolean) => { failSave = value; },
+    setRoutineStateError: (value: boolean) => { failRoutineState = value; },
     close: () => new Promise<void>((resolve, reject) => {
       service.close(error => error ? reject(error) : resolve());
       service.closeAllConnections();
