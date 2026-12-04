@@ -358,9 +358,11 @@ test("block adapter maps matched exercises and prescriptions without losing pair
     { id: "military", name: "Press militar" },
     { id: "lateral", name: "Vuelos laterales" },
     { id: "plank", name: "Plancha" },
+    { id: "mobility", name: "Movilidad de cadera" },
   ];
   const source = [
     "Día 1",
+    "Eec: Movilidad de cadera",
     "A. Banco plano con barra 4x8 con 40kg descanso 90seg",
     "B. Press militar + vuelos laterales 3x12",
     "C. Plancha 3x45seg",
@@ -382,8 +384,8 @@ test("block adapter maps matched exercises and prescriptions without losing pair
   assert.match(output.plan.days[0].blocks[0].exercises[0].note, /Descanso: 90 seconds/);
   assert.doesNotMatch(output.plan.days[0].blocks[0].exercises[0].note, /Banco plano con barra/);
   assert.equal(output.plan.days[0].blocks[1].exercises.length, 2);
-  assert.equal(output.plan.days[2].blocks[0].exercises[0].mode, "time");
-  assert.equal(output.plan.days[2].blocks[0].exercises[0].duration, 45);
+  assert.equal(output.plan.days[0].blocks[2].exercises[0].mode, "time");
+  assert.equal(output.plan.days[0].blocks[2].exercises[0].duration, 45);
   assert.equal(output.needsCoachReview, false);
 });
 
