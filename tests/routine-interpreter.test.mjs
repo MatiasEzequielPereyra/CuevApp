@@ -383,7 +383,7 @@ test("block adapter maps matched exercises and prescriptions without losing pair
   assert.equal(output.plan.days[0].blocks[1].exercises[0].weight_kg, 40);
   assert.match(output.plan.days[0].blocks[1].exercises[0].note, /Descanso: 90 seconds/);
   assert.doesNotMatch(output.plan.days[0].blocks[1].exercises[0].note, /Banco plano con barra/);
-  assert.equal(output.plan.days[0].blocks[1].exercises.length, 2);
+  assert.equal(output.plan.days[0].blocks[2].exercises.length, 2);
   assert.equal(output.plan.days[0].blocks[3].exercises[0].mode, "time");
   assert.equal(output.plan.days[0].blocks[3].exercises[0].duration, 45);
   assert.equal(output.needsCoachReview, false);
