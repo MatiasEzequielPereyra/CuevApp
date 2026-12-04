@@ -100,6 +100,10 @@ function isWarmupLine(line: string): boolean {
   return /^(?:eec|ec|entrada\s+en\s+calor)\b\s*[:：-]?/i.test(line.trim());
 }
 
+function isCoachNoteLine(line: string): boolean {
+  return /^(?:nota|observaci[oó]n|indicaci[oó]n(?:es)?)\s*:/i.test(line.trim());
+}
+
 function readWarmupContent(line: string): string {
   return line.trim().replace(/^(?:eec|ec|entrada\s+en\s+calor)\b\s*[:：-]?\s*/i, "");
 }
@@ -286,6 +290,12 @@ export function parseRoutineStructure(source: string): ParsedRoutine {
         const parts = warmupContent.split(/\s+(?:l|\|)\s+/i).map(part => part.trim()).filter(Boolean);
         for (const part of parts) addEntry(part, day.warmup);
       }
+      continue;
+    }
+
+    if (isCoachNoteLine(line)) {
+      day.notes.push(line);
+      lastEntry.current = null;
       continue;
     }
 

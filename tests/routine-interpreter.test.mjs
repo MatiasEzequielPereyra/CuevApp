@@ -136,7 +136,6 @@ test("uses pipe as a warm-up separator only inside the warm-up section", () => {
   assert.equal(parsed.days[0].sections[0].entries[0].raw, "Banco plano | 4x8");
 });
 
-
 test("extracts sets, reps, weight, rest, failure and laterality", () => {
   const parsed = parseRoutinePrescription("Estocadas búlgaras OH 4x8 con 20kg x pierna al fallo descanso 90seg");
   assert.equal(parsed.sets, 4);
@@ -170,7 +169,6 @@ test("preserves unrecognized prescription wording for coach review", () => {
   assert.equal(parsed.reps, 6);
   assert.equal(parsed.instructions, "ChinUps BANDA controlando la bajada");
 });
-
 
 test("parses spaced and compact timed rounds without leaving a dangling multiplier", () => {
   for (const [input, value, unit] of [
@@ -215,7 +213,6 @@ test("keeps progression wording beginning with l when it is not a delimiter", ()
   assert.equal(parsed.days[0].sections[0].entries[0].progressions[0].prescription, "lento");
 });
 
-
 test("canonical names take precedence over a conflicting alias", () => {
   const candidates = [
     { id: "canonical", name: "Press militar" },
@@ -235,8 +232,6 @@ test("duplicate normalized canonical names require coach review", () => {
     status: "ambiguous", exerciseId: null, matchedBy: null, candidateIds: ["a", "b"],
   });
 });
-
-
 
 test("builds a format-neutral IR with catalog identity and structured prescription", () => {
   const source = "Día 1\nA. Banco plano con barra 4x8 con 40kg descanso 90seg";
@@ -333,4 +328,150 @@ test("keeps warm-up entries separate from lettered sections in the IR", () => {
   assert.equal(ir.days[0].warmup[1].prescription.duration?.value, 30);
   assert.equal(ir.days[0].warmup[1].prescription.sets, 3);
   assert.equal(ir.days[0].sections[0].entries[0].exercises[0].resolution.status, "matched");
+});
+
+import {
+  toBlockRoutineOutput,
+  toFreeTextRoutineOutput,
+} from "../src/lib/routines/routine-adapters.ts";
+
+test("free-text adapter preserves the exact source, including formatting and line breaks", () => {
+  const source = "Objetivo: fuerza\n\nDía 1\nA. Banco plano con barra 4x8";
+  const ir = parseRoutineIntermediateRepresentation(source, catalog);
+  const output = toFreeTextRoutineOutput(ir);
+
+  assert.equal(output.format, "text");
+  assert.equal(output.text, source);
+  assert.deepEqual(output.preservedText, ["Objetivo: fuerza"]);
+  assert.equal(output.needsCoachReview, true);
+});
+
+test("block adapter maps matched exercises and prescriptions without losing paired grouping", () => {
+  const blockCatalog = [
+    ...catalog,
+    { id: "military", name: "Press militar" },
+    { id: "lateral", name: "Vuelos laterales" },
+    { id: "plank", name: "Plancha" },
+    { id: "mobility", name: "Movilidad de cadera" },
+  ];
+  const source = [
+    "Día 1",
+    "Eec: Movilidad de cadera 2x10",
+    "A. Banco plano con barra 4x8 con 40kg",
+    "B. Press militar + vuelos laterales 3x12",
+    "C. Plancha 3x45seg",
+  ].join("\n");
+  const ir = parseRoutineIntermediateRepresentation(source, blockCatalog);
+  let nextId = 0;
+  const output = toBlockRoutineOutput(ir, () => `generated-${++nextId}`);
+
+  assert.equal(output.format, "blocks");
+  assert.equal(output.issues.length, 0);
+  assert.ok(output.plan);
+  assert.equal(output.plan.version, 2);
+  assert.equal(output.plan.days[0].name, "Día 1");
+  assert.equal(output.plan.days[0].blocks.length, 4);
+  assert.equal(output.plan.days[0].blocks[1].rounds, 4);
+  assert.equal(output.plan.days[0].blocks[1].exercises[0].exercise_id, "bench");
+  assert.equal(output.plan.days[0].blocks[1].exercises[0].reps, "8");
+  assert.equal(output.plan.days[0].blocks[1].exercises[0].weight_kg, 40);
+  assert.doesNotMatch(output.plan.days[0].blocks[1].exercises[0].note, /Banco plano con barra/);
+  assert.equal(output.plan.days[0].blocks[2].exercises.length, 2);
+  assert.equal(output.plan.days[0].blocks[3].exercises[0].mode, "time");
+  assert.equal(output.plan.days[0].blocks[3].exercises[0].duration, 45);
+  assert.equal(output.needsCoachReview, false);
+});
+
+test("block adapter refuses to emit a partial plan when an exercise is missing or ambiguous", () => {
+  const ambiguousCatalog = [
+    ...catalog,
+    { id: "bench-alt", name: "Press horizontal", aliases: ["press banca barra"] },
+  ];
+  const ir = parseRoutineIntermediateRepresentation(
+    "Día 1\nA. Press banca barra 3x8\nB. Ejercicio inventado 4x10",
+    ambiguousCatalog,
+  );
+  const output = toBlockRoutineOutput(ir, () => "unused");
+
+  assert.equal(output.plan, null);
+  assert.deepEqual(output.issues.map(issue => issue.code), [
+    "ambiguous-exercise",
+    "missing-exercise",
+  ]);
+  assert.equal(output.needsCoachReview, true);
+  assert.ok(output.preservedText.includes("Press banca barra 3x8"));
+  assert.ok(output.preservedText.includes("Ejercicio inventado 4x10"));
+});
+
+test("block adapter retains progressions and unclassified text for coach review", () => {
+  const source = [
+    "Objetivo: fuerza",
+    "Día 1",
+    "A. Banco plano con barra",
+    "SEMANA 1 l 4x4",
+    "SEMANA 2 l 4x6",
+    "Nota: Recordar técnica estricta",
+  ].join("\n");
+  const ir = parseRoutineIntermediateRepresentation(source, catalog);
+  const output = toBlockRoutineOutput(ir, () => "generated");
+
+  assert.ok(output.plan);
+  assert.equal(output.needsCoachReview, true);
+  assert.ok(output.preservedText.includes("Objetivo: fuerza"));
+  assert.ok(output.preservedText.includes("Nota: Recordar técnica estricta"));
+  assert.ok(output.preservedText.some(text => text.includes("SEMANA 1 l 4x4")));
+  assert.match(output.plan.days[0].blocks[0].exercises[0].note, /SEMANA 2 l 4x6/);
+  assert.ok(output.issues.some(issue => issue.code === "unclassified-text"));
+});
+
+test("resolves an exact catalog exercise prefix while retaining trailing coach cues", () => {
+  const source = "Día 1\nA. Banco plano con barra 4x8 controlando la bajada";
+  const ir = parseRoutineIntermediateRepresentation(source, catalog);
+  const exercise = ir.days[0].sections[0].entries[0].exercises[0];
+
+  assert.equal(exercise.sourceName, "Banco plano con barra");
+  assert.equal(exercise.resolution.status, "matched");
+  assert.equal(exercise.resolution.status === "matched" ? exercise.resolution.exerciseId : null, "bench");
+  assert.match(ir.days[0].sections[0].entries[0].prescription.instructions, /controlando la bajada/);
+});
+
+test("preserves punctuation in catalog exercise names when stripping trailing cues", () => {
+  const hyphenatedCatalog = [{ id: "deadlift", name: "Peso muerto convencional" }];
+  const ir = parseRoutineIntermediateRepresentation(
+    "Día 1\nA. Peso-muerto convencional 4x8 controlando la bajada",
+    hyphenatedCatalog,
+  );
+  const exercise = ir.days[0].sections[0].entries[0].exercises[0];
+
+  assert.equal(exercise.sourceName, "Peso-muerto convencional");
+  assert.equal(exercise.resolution.status, "matched");
+  assert.equal(exercise.resolution.status === "matched" ? exercise.resolution.exerciseId : null, "deadlift");
+});
+
+test("block adapter marks preserved instructions and unsupported prescription details for coach review", () => {
+  const blockCatalog = [{ id: "bench", name: "Banco plano con barra" }];
+  const source = "Día 1\nA. Banco plano con barra 4x8 controlando la bajada descanso 90seg cada 2min x brazo al fallo";
+  const ir = parseRoutineIntermediateRepresentation(source, blockCatalog);
+  const output = toBlockRoutineOutput(ir, () => "generated");
+  const exercise = output.plan?.days[0]?.blocks[0]?.exercises[0];
+
+  assert.ok(output.plan);
+  assert.equal(output.needsCoachReview, true);
+  assert.ok(output.issues.some(issue => issue.code === "preserved-in-note"));
+  assert.match(exercise?.note ?? "", /controlando la bajada/);
+  assert.match(exercise?.note ?? "", /Descanso: 90 seconds/);
+  assert.match(exercise?.note ?? "", /Intervalo: cada 2 minutes/);
+  assert.match(exercise?.note ?? "", /por brazo/);
+  assert.match(exercise?.note ?? "", /Al fallo/);
+  assert.ok(output.preservedText.some(text => text.includes("controlando la bajada")));
+});
+
+test("block adapter marks missing sets or reps/duration for coach review", () => {
+  const ir = parseRoutineIntermediateRepresentation("Día 1\nA. Banco plano con barra", catalog);
+  const output = toBlockRoutineOutput(ir, () => "generated");
+
+  assert.ok(output.plan);
+  assert.equal(output.needsCoachReview, true);
+  assert.ok(output.issues.some(issue => issue.code === "incomplete-prescription"));
+  assert.equal(output.plan.days[0].blocks[0].rounds, 1);
 });
