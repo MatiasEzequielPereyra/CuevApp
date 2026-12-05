@@ -80,9 +80,9 @@ function findTextMatches(source: string, catalog: readonly RoutineExerciseCandid
   const ends: number[] = [];
 
   sourceCharacters.forEach((character, index) => {
-    const folded = character.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase("es");
+    const folded = character.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es");
     for (const unit of Array.from(folded)) {
-      if (/[\\p{L}\\p{N}]/u.test(unit)) {
+      if (/[\p{L}\p{N}]/u.test(unit)) {
         normalizedCharacters.push(unit);
         starts.push(index);
         ends.push(index + 1);
