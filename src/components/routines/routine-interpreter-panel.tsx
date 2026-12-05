@@ -11,6 +11,7 @@ import type { RoutineMention } from "@/lib/routines/mentions";
 import type { Exercise, PlanV2 } from "@/lib/routines/types";
 
 type Format = "text" | "blocks";
+const EMPTY_MENTIONS: RoutineMention[] = [];
 type Props = {
   format: Format;
   source: string;
@@ -115,7 +116,7 @@ function unresolvedIssues(ir: ReturnType<typeof parseRoutineIntermediateRepresen
 export function RoutineInterpreterPanel({
   format,
   source,
-  mentions = [],
+  mentions = EMPTY_MENTIONS,
   disabled,
   onSourceChange,
   onApplyText,
