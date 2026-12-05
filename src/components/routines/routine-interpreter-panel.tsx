@@ -66,6 +66,38 @@ function collectEntries(ir: ReturnType<typeof parseRoutineIntermediateRepresenta
   ]);
 }
 
+function buildStructuredTextMatches(
+  source: string,
+  ir: ReturnType<typeof parseRoutineIntermediateRepresentation>,
+): { matches: TextMatch[]; ranges: Array<{ start: number; end: number }> } {
+  const matches: TextMatch[] = [];
+  const ranges: Array<{ start: number; end: number }> = [];
+  let searchFrom = 0;
+  for (const entry of collectEntries(ir)) {
+    const entryStart = source.indexOf(entry.sourceText, searchFrom);
+    if (entryStart < 0) continue;
+    const entryEnd = entryStart + entry.sourceText.length;
+    const start = Array.from(source.slice(0, entryStart)).length;
+    const end = Array.from(source.slice(0, entryEnd)).length;
+    ranges.push({ start, end });
+    let cursor = entryStart;
+    for (const exercise of entry.exercises) {
+      const matchStart = source.indexOf(exercise.sourceName, cursor);
+      if (matchStart < 0 || matchStart + exercise.sourceName.length > entryEnd) continue;
+      const matchEnd = matchStart + exercise.sourceName.length;
+      matches.push({
+        sourceName: exercise.sourceName,
+        start: Array.from(source.slice(0, matchStart)).length,
+        end: Array.from(source.slice(0, matchEnd)).length,
+        resolution: exercise.resolution,
+      });
+      cursor = matchEnd;
+    }
+    searchFrom = entryEnd;
+  }
+  return { matches, ranges };
+}
+
 type TextMatch = {
   sourceName: string;
   start: number;
@@ -73,7 +105,7 @@ type TextMatch = {
   resolution: ReturnType<typeof resolveExerciseReference>;
 };
 
-function findTextMatches(source: string, catalog: readonly RoutineExerciseCandidate[]): TextMatch[] {
+function findTextMatches(source: string, catalog: readonly RoutineExerciseCandidate[], excludedRanges: Array<{ start: number; end: number }> = []): TextMatch[] {
   const sourceCharacters = Array.from(source);
   const normalizedCharacters: string[] = [];
   const starts: number[] = [];
@@ -115,8 +147,11 @@ function findTextMatches(source: string, catalog: readonly RoutineExerciseCandid
         const start = starts[index];
         const end = ends[endIndex - 1];
         if (start !== undefined && end !== undefined) {
-          const sourceName = sourceCharacters.slice(start, end).join("");
-          matches.push({ sourceName, start, end, resolution: resolveExerciseReference(sourceName, catalog) });
+          const excluded = excludedRanges.some(range => start < range.end && end > range.start);
+          if (!excluded) {
+            const sourceName = sourceCharacters.slice(start, end).join("");
+            matches.push({ sourceName, start, end, resolution: resolveExerciseReference(sourceName, catalog) });
+          }
         }
       }
       cursor = index + 1;
@@ -207,7 +242,11 @@ export function RoutineInterpreterPanel({
       }));
       if (format === "text") {
         const output = toFreeTextRoutineOutput(ir);
-        const textMatches = findTextMatches(output.text, catalog);
+        const structuredMatches = buildStructuredTextMatches(output.text, ir);
+        const textMatches = [
+          ...structuredMatches.matches,
+          ...findTextMatches(output.text, catalog, structuredMatches.ranges),
+        ].sort((a, b) => a.start - b.start);
         const textIssues: RoutineAdapterIssue[] = textMatches.flatMap(match => {
           if (match.resolution.status !== "ambiguous") return [];
           return [{
