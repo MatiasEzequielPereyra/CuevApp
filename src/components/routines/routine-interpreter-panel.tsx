@@ -211,15 +211,16 @@ export function RoutineInterpreterPanel({
         const textIssues: RoutineAdapterIssue[] = textMatches.flatMap(match => {
           if (match.resolution.status !== "ambiguous") return [];
           return [{
-            code: "ambiguous-exercise",
+            code: "ambiguous-exercise" as const,
             message: `“${match.sourceName}” coincide con más de un ejercicio del catálogo.`,
             sourceText: match.sourceName,
             candidateIds: match.resolution.candidateIds,
           }];
         });
         const matchedText = textMatches.flatMap(match => {
-          if (match.resolution.status !== "matched") return [];
-          const exercise = catalog.find(item => item.id === match.resolution.exerciseId);
+          const resolution = match.resolution;
+          if (resolution.status !== "matched") return [];
+          const exercise = catalog.find(item => item.id === resolution.exerciseId);
           return [{ sourceName: match.sourceName, catalogName: exercise?.name ?? match.sourceName }];
         });
         const issues = [...unresolved, ...textIssues].filter((issue, index, all) =>
