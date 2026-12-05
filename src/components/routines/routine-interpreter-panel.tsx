@@ -222,6 +222,8 @@ export function RoutineInterpreterPanel({
   }
 
   const incomplete = review?.issues.some(issue => issue.code === "incomplete-prescription") ?? false;
+  const unresolvedText = review?.issues.some(issue =>
+    issue.code === "missing-exercise" || issue.code === "ambiguous-exercise") ?? false;
   const unresolvedBlocks = review?.issues.some(issue =>
     issue.code === "missing-exercise" || issue.code === "ambiguous-exercise" || issue.code === "empty-entry") ?? false;
 
@@ -310,6 +312,7 @@ export function RoutineInterpreterPanel({
       </p>}
       <div className="routine-actions">
         <button type="button" className="routine-primary" disabled={disabled || applied
+          || (format === "text" && unresolvedText)
           || (format === "blocks" && (!review.plan || review.entryCount === 0 || unresolvedBlocks || incomplete))}
           onClick={apply}>
           {applied ? "Interpretación aplicada" : "Confirmar y aplicar"}
