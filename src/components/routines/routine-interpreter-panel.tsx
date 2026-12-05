@@ -9,6 +9,7 @@ import {
 import { parseRoutineIntermediateRepresentation } from "@/lib/routines/routine-ir";
 import type { RoutineMention } from "@/lib/routines/mentions";
 import type { Exercise, PlanV2 } from "@/lib/routines/types";
+import { TextRoutineEditor } from "@/components/routines/text-routine-editor";
 
 type Format = "text" | "blocks";
 const EMPTY_MENTIONS: RoutineMention[] = [];
@@ -126,6 +127,7 @@ export function RoutineInterpreterPanel({
   const [error, setError] = useState("");
   const [review, setReview] = useState<Review | null>(null);
   const [applied, setApplied] = useState(false);
+  const [sourceMentions, setSourceMentions] = useState<RoutineMention[]>([]);
   const request = useRef(0);
 
   useEffect(() => {
@@ -213,17 +215,18 @@ export function RoutineInterpreterPanel({
   }
 
   return <section className="routine-interpreter-panel" aria-label="Interpretar rutina">
-    {format === "blocks" && <label>
-      Texto de la rutina para interpretar
-      <textarea
-        rows={7}
-        maxLength={40000}
-        value={source}
-        disabled={disabled || loading}
-        onChange={event => { onSourceChange?.(event.target.value); setReview(null); setApplied(false); }}
-        placeholder={"Pegá o escribí la rutina para convertirla en días y bloques…"}
-      />
-    </label>}
+    {format === "blocks" && <TextRoutineEditor
+      label="Texto de la rutina para interpretar"
+      value={source}
+      mentions={sourceMentions}
+      disabled={disabled || loading}
+      onChange={(value, nextMentions) => {
+        onSourceChange?.(value);
+        setSourceMentions(nextMentions);
+        setReview(null);
+        setApplied(false);
+      }}
+    />}
     <div className="routine-actions">
       <button type="button" className="routine-primary" disabled={disabled || loading || !source.trim()} onClick={() => void interpret()}>
         {loading ? "Interpretando…" : "Interpretar"}
@@ -265,7 +268,7 @@ export function RoutineInterpreterPanel({
       </details>}
       {format === "blocks" && review.entryCount === 0 && <p role="alert">No encontramos ejercicios estructurados para convertir. Revisá el texto y usá el formato de texto libre si querés conservar indicaciones sin bloques.</p>}
       {format === "blocks" && (unresolvedBlocks || !review.plan) && <p role="alert">
-        No se puede aplicar una rutina por bloques mientras haya ejercicios sin resolver. Corregí el nombre o agregá el ejercicio al catálogo y volvé a interpretar.
+        No se puede aplicar una rutina por bloques mientras haya ejercicios sin resolver. Corregí el nombre o usá «@» para buscar o crear el ejercicio y volvé a interpretar.
       </p>}
       {format === "blocks" && incomplete && <p role="alert">
         Hay prescripciones incompletas. Completá las series y las repeticiones o duración antes de aplicar; no se utilizarán valores predeterminados.
