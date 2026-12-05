@@ -29,6 +29,7 @@ type Review = {
   matched: number;
   unresolved: number;
   entryCount: number;
+  recognized: Array<{ sourceName: string; catalogName: string }>;
   plan: PlanV2 | null;
   text: string | null;
   mentions: RoutineMention[];
@@ -156,6 +157,11 @@ export function RoutineInterpreterPanel({
       const matched = entries.reduce((total, entry) => total
         + entry.exercises.filter(item => item.resolution.status === "matched").length, 0);
       const unresolved = unresolvedIssues(ir);
+      const recognized = entries.flatMap(entry => entry.exercises.flatMap(exercise => {
+        if (exercise.resolution.status !== "matched") return [];
+        const catalogExercise = catalog.find(item => item.id === exercise.resolution.exerciseId);
+        return [{ sourceName: exercise.sourceName, catalogName: catalogExercise?.name ?? exercise.sourceName }];
+      }));
       if (format === "text") {
         const output = toFreeTextRoutineOutput(ir);
         setReview({
@@ -168,6 +174,7 @@ export function RoutineInterpreterPanel({
           matched,
           unresolved: unresolved.length,
           entryCount: entries.length,
+          recognized,
           plan: null,
           text: output.text,
           mentions: buildTextMentions(output.text, ir, mentions),
@@ -181,6 +188,7 @@ export function RoutineInterpreterPanel({
           matched,
           unresolved: unresolved.length,
           entryCount: entries.length,
+          recognized,
           plan: output.plan,
           text: null,
           mentions: [],
@@ -245,6 +253,14 @@ export function RoutineInterpreterPanel({
           <span>{issue.sourceText}</span>
         </li>)}
       </ul>}
+      {!!review.recognized.length && <details>
+        <summary>Ejercicios reconocidos ({review.recognized.length})</summary>
+        <ul>
+          {review.recognized.map((item, index) => <li key={item.sourceName + '-' + index}>
+            {item.sourceName === item.catalogName ? item.catalogName : item.sourceName + ' → ' + item.catalogName}
+          </li>)}
+        </ul>
+      </details>}
       {!!review.preservedText.length && <details>
         <summary>Texto e indicaciones conservadas ({review.preservedText.length})</summary>
         {review.preservedText.map((item, index) => <p key={index}>{item}</p>)}
