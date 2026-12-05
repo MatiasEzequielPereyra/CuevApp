@@ -25,6 +25,8 @@ type Props = {
 };
 
 type Review = {
+  source: string;
+  format: Format;
   issues: RoutineAdapterIssue[];
   preservedText: string[];
   matched: number;
@@ -122,25 +124,25 @@ export function RoutineInterpreterPanel({
   onApplyText,
   onApplyBlocks,
 }: Props) {
-  const [loading, setLoading] = useState(false);
+  const [loadingSource, setLoadingSource] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [review, setReview] = useState<Review | null>(null);
-  const [applied, setApplied] = useState(false);
+  const [reviewState, setReview] = useState<Review | null>(null);
+  const [appliedKey, setAppliedKey] = useState<string | null>(null);
   const [sourceMentions, setSourceMentions] = useState<RoutineMention[]>([]);
   const request = useRef(0);
 
   useEffect(() => {
     request.current += 1;
-    setReview(null);
-    setApplied(false);
-    setLoading(false);
-    setError("");
   }, [source, format]);
+
+  const loading = loadingSource === source;
+  const review = reviewState && reviewState.source === source && reviewState.format === format ? reviewState : null;
+  const applied = appliedKey === `${format}\\0${source}`;
 
   async function interpret() {
     if (disabled || loading || !source.trim()) return;
     const sequence = ++request.current;
-    setLoading(true);
+    setLoadingSource(source);
     setError("");
     setReview(null);
     setApplied(false);
@@ -184,6 +186,7 @@ export function RoutineInterpreterPanel({
         const issues = [...unresolved, ...textIssues].filter((issue, index, all) =>
           all.findIndex(item => item.code === issue.code && item.sourceText === issue.sourceText) === index);
         setReview({
+          source, format,
           issues,
           preservedText: [],
           matched: matchedText.length,
@@ -198,6 +201,7 @@ export function RoutineInterpreterPanel({
       } else {
         const output = toBlockRoutineOutput(ir, () => crypto.randomUUID());
         setReview({
+          source, format,
           issues: output.issues,
           preservedText: output.preservedText,
           matched,
@@ -213,7 +217,7 @@ export function RoutineInterpreterPanel({
     } catch (cause) {
       if (sequence === request.current) setError(cause instanceof Error ? cause.message : "No pudimos interpretar el texto.");
     } finally {
-      if (sequence === request.current) setLoading(false);
+      if (sequence === request.current) setLoadingSource(null);
     }
   }
 
@@ -225,14 +229,14 @@ export function RoutineInterpreterPanel({
     if (!review || applied || disabled) return;
     if (format === "text" && review.text !== null) {
       onApplyText(review.text, review.mentions);
-      setApplied(true);
+      setAppliedKey(`${format}\\0${source}`);
       return;
     }
     if (format === "blocks" && review.plan && !unresolvedBlocks && !incomplete) {
       const irNotes = review.issues
         .filter(issue => issue.code === "unclassified-text")
         .map(issue => issue.sourceText);
-      onApplyBlocks(review.plan, [...new Set(irNotes)]);
+      onApplyBlocks(review.plan, review.preservedText);
       setApplied(true);
     }
   }
@@ -247,7 +251,7 @@ export function RoutineInterpreterPanel({
         onSourceChange?.(value);
         setSourceMentions(nextMentions);
         setReview(null);
-        setApplied(false);
+        setAppliedKey(null);
       }}
     />}
     <div className="routine-actions">
