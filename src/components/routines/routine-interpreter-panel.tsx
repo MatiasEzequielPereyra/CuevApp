@@ -41,7 +41,7 @@ async function loadExerciseCatalog(): Promise<Exercise[]> {
   let offset = 0;
   for (let page = 0; page < 100; page++) {
     const response = await fetch(
-      `/api/ejercicios?${new URLSearchParams({ active: "1", offset: String(offset) })}`,
+      `/api/ejercicios?${new URLSearchParams({ offset: String(offset) })}`,
       { cache: "no-store", signal: AbortSignal.timeout(15000) },
     );
     const result = await response.json();
