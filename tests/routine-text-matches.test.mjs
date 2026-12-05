@@ -6,7 +6,7 @@ import {
 } from "../src/lib/routines/routine-text-matches.ts";
 
 test("finds catalog exercise names in unstructured text and preserves Unicode offsets", () => {
-  const source = "Hoy toca BANCO-plano con barra 4x8 y plancha 3x30s.";
+  const source = "🏋️ Hoy toca BANCO-plano con barra 4x8 y plancha 3x30s.";
   const matches = findRoutineTextMatches(source, [
     { id: "bench", name: "Banco plano con barra" },
     { id: "plank", name: "Plancha" },
@@ -20,14 +20,14 @@ test("finds catalog exercise names in unstructured text and preserves Unicode of
   })), [
     {
       sourceName: "BANCO-plano con barra",
-      start: 9,
-      end: 30,
+      start: 12,
+      end: 33,
       exerciseId: "bench",
     },
     {
       sourceName: "plancha",
-      start: 37,
-      end: 44,
+      start: 40,
+      end: 47,
       exerciseId: "plank",
     },
   ]);
