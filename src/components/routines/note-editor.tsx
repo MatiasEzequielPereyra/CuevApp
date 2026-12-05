@@ -232,9 +232,10 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
             disabled={publishing || status === "conflict"}
             onApplyText={() => undefined}
             onApplyBlocks={(plan, preservedNotes) => {
-              const existing = local.content.trim();
-              const additions = preservedNotes.filter(note => note.trim() && !existing.includes(note));
-              const content = [local.content, ...additions].filter(Boolean).join("\\n");
+              const additions = preservedNotes.filter(note => note.trim() && !local.content.includes(note));
+              const content = additions.length
+                ? `${local.content}${local.content && !local.content.endsWith("\n") ? "\n" : ""}${additions.join("\n")}`
+                : local.content;
               edit({ ...local, plan, content });
             }}
           />
