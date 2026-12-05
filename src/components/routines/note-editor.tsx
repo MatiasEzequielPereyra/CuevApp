@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { PlanBuilder } from "@/components/routines/plan-builder";
 import { routineMentionsKey } from "@/lib/routines/mentions";
 import { TextRoutineEditor } from "@/components/routines/text-routine-editor";
+import { RoutineInterpreterPanel } from "@/components/routines/routine-interpreter-panel";
 import { PlanView } from "@/components/routines/plan-view";
 import { RoutineTextPreview } from "@/components/routines/routine-text-preview";
 import { planKey, hasExercises, copyPlan } from "@/lib/routines/types";
@@ -33,6 +34,7 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
   const [publishing, setPublishing] = useState(false);
   const [selected, setSelected] = useState("");
   const [availableTemplates, setAvailableTemplates] = useState(templates);
+  const [interpreterSource, setInterpreterSource] = useState("");
   const [moreTemplates, setMoreTemplates] = useState(templates.length === 200);
   const [loadingTemplates, setLoadingTemplates] = useState(false);
   const current = useRef(local);
@@ -210,9 +212,33 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
         onClick={() => edit({ ...local, format: "text" })}>Texto libre</button>
     </div>
     {(local.format ?? "blocks") === "text"
-      ? <TextRoutineEditor value={local.text_content ?? ""} mentions={local.mentions ?? []} disabled={publishing}
-          onChange={(text_content, mentions) => edit({ ...local, text_content, mentions })} />
-      : <><PlanBuilder plan={local.plan ?? null} disabled={publishing} onChange={plan => edit({ ...local, plan })} />
+      ? <>
+          <TextRoutineEditor value={local.text_content ?? ""} mentions={local.mentions ?? []} disabled={publishing}
+            onChange={(text_content, mentions) => edit({ ...local, text_content, mentions })} />
+          <RoutineInterpreterPanel
+            format="text"
+            source={local.text_content ?? ""}
+            mentions={local.mentions ?? []}
+            disabled={publishing || status === "conflict"}
+            onApplyText={(text_content, mentions) => edit({ ...local, text_content, mentions })}
+            onApplyBlocks={() => undefined}
+          />
+        </>
+      : <>
+          <RoutineInterpreterPanel
+            format="blocks"
+            source={interpreterSource}
+            onSourceChange={setInterpreterSource}
+            disabled={publishing || status === "conflict"}
+            onApplyText={() => undefined}
+            onApplyBlocks={(plan, preservedNotes) => {
+              const existing = local.content.trim();
+              const additions = preservedNotes.filter(note => note.trim() && !existing.includes(note));
+              const content = [local.content, ...additions].filter(Boolean).join("\\n");
+              edit({ ...local, plan, content });
+            }}
+          />
+          <PlanBuilder plan={local.plan ?? null} disabled={publishing} onChange={plan => edit({ ...local, plan })} />
     <details className="routine-notes" open={!local.plan && !!local.content}>
       <summary>{template ? "Observaciones de la plantilla" : "Observaciones de la rutina"}</summary>
       <textarea aria-label={template ? "Observaciones de la plantilla" : "Observaciones de la rutina"} id="routine-text" maxLength={40000} rows={6} value={local.content} disabled={publishing} onChange={event => edit({ ...local, content: event.target.value })} placeholder="Indicaciones generales, descansos o notas complementarias…" aria-describedby="routine-help"/>
