@@ -406,9 +406,9 @@ test("el autoguardado no mueve el control durante un clic", async ({ page }) => 
   await picker.getByRole("button", { name: "Agregar 2 ejercicios", exact: true }).click();
   await expect.poll(() => Boolean(releaseSave)).toBe(true);
   await expect(editor.getByText("Guardando…", { exact: true })).toBeVisible();
-  // Keep the viewport at the top so scroll anchoring cannot compensate for
-  // controls moving when the save-actions row is removed above the builder.
-  await page.evaluate(() => window.scrollTo(0, 0));
+  // The interpreter review now precedes the builder, so bring the control into
+  // view explicitly before measuring whether the pending save moves it.
+  await addDay.scrollIntoViewIfNeeded();
   await expect(addDay).toBeInViewport();
   const point = await addDay.boundingBox();
   expect(point).not.toBeNull();
