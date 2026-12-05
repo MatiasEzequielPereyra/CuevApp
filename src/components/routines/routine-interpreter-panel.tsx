@@ -243,11 +243,9 @@ export function RoutineInterpreterPanel({
       if (format === "text") {
         const output = toFreeTextRoutineOutput(ir);
         const structuredMatches = buildStructuredTextMatches(output.text, ir);
-        const textMatches = [
-          ...structuredMatches.matches,
-          ...findTextMatches(output.text, catalog, structuredMatches.ranges),
-        ].sort((a, b) => a.start - b.start);
-        const textIssues: RoutineAdapterIssue[] = textMatches.flatMap(match => {
+        const unstructuredMatches = findTextMatches(output.text, catalog, structuredMatches.ranges);
+        const textMatches = [...structuredMatches.matches, ...unstructuredMatches].sort((a, b) => a.start - b.start);
+        const textIssues: RoutineAdapterIssue[] = unstructuredMatches.flatMap(match => {
           if (match.resolution.status !== "ambiguous") return [];
           return [{
             code: "ambiguous-exercise" as const,
