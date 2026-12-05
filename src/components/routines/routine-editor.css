@@ -507,22 +507,6 @@
   background: var(--dash-panel);
   color: var(--dash-text);
 }
-.routine-interpreter-panel > label {
-  display: grid;
-  gap: 7px;
-  font-weight: 600;
-}
-.routine-interpreter-panel textarea {
-  width: 100%;
-  min-height: 130px;
-  resize: vertical;
-  border: 1px solid var(--dash-border);
-  border-radius: 9px;
-  padding: 10px;
-  background: var(--dash-surface, var(--surface, transparent));
-  color: var(--dash-text);
-  font: inherit;
-}
 .routine-interpreter-review {
   display: grid;
   gap: 10px;
