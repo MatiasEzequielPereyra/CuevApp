@@ -7,6 +7,7 @@ import {
   type RoutineAdapterIssue,
 } from "@/lib/routines/routine-adapters";
 import { parseRoutineIntermediateRepresentation } from "@/lib/routines/routine-ir";
+import { normalizeExerciseName, resolveExerciseReference, type RoutineExerciseCandidate } from "@/lib/routines/interpreter";
 import type { RoutineMention } from "@/lib/routines/mentions";
 import type { Exercise, PlanV2 } from "@/lib/routines/types";
 import { TextRoutineEditor } from "@/components/routines/text-routine-editor";
@@ -65,41 +66,82 @@ function collectEntries(ir: ReturnType<typeof parseRoutineIntermediateRepresenta
   ]);
 }
 
-function buildTextMentions(
-  source: string,
-  ir: ReturnType<typeof parseRoutineIntermediateRepresentation>,
-  existing: RoutineMention[],
-): RoutineMention[] {
-  const result = [...existing];
-  let searchFrom = 0;
-  for (const entry of collectEntries(ir)) {
-    const entryStart = source.indexOf(entry.sourceText, searchFrom);
-    if (entryStart < 0) continue;
-    const entryEnd = entryStart + entry.sourceText.length;
-    let cursor = entryStart;
-    for (const exercise of entry.exercises) {
-      if (exercise.resolution.status !== "matched") continue;
-      const startUtf16 = source.indexOf(exercise.sourceName, cursor);
-      if (startUtf16 < 0 || startUtf16 + exercise.sourceName.length > entryEnd) continue;
-      const endUtf16 = startUtf16 + exercise.sourceName.length;
-      const start = Array.from(source.slice(0, startUtf16)).length;
-      const end = Array.from(source.slice(0, endUtf16)).length;
-      const overlaps = result.some(item => start < item.end && end > item.start);
-      if (!overlaps) {
-        result.push({
-          exercise_id: exercise.resolution.exerciseId,
-          start,
-          end,
-          text: exercise.sourceName,
-        });
+type TextMatch = {
+  sourceName: string;
+  start: number;
+  end: number;
+  resolution: ReturnType<typeof resolveExerciseReference>;
+};
+
+function findTextMatches(source: string, catalog: readonly RoutineExerciseCandidate[]): TextMatch[] {
+  const sourceCharacters = Array.from(source);
+  const normalizedCharacters: string[] = [];
+  const starts: number[] = [];
+  const ends: number[] = [];
+
+  sourceCharacters.forEach((character, index) => {
+    const folded = character.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase("es");
+    for (const unit of Array.from(folded)) {
+      if (/[\\p{L}\\p{N}]/u.test(unit)) {
+        normalizedCharacters.push(unit);
+        starts.push(index);
+        ends.push(index + 1);
+      } else if (normalizedCharacters.length && normalizedCharacters.at(-1) !== " ") {
+        normalizedCharacters.push(" ");
+        starts.push(index);
+        ends.push(index + 1);
       }
-      cursor = endUtf16;
     }
-    searchFrom = entryEnd;
+  });
+  while (normalizedCharacters.at(-1) === " ") {
+    normalizedCharacters.pop();
+    starts.pop();
+    ends.pop();
+  }
+  const normalizedSource = normalizedCharacters.join("");
+  const matches: TextMatch[] = [];
+
+  for (const exercise of catalog) {
+    const normalizedName = normalizeExerciseName(exercise.name);
+    if (!normalizedName) continue;
+    let cursor = 0;
+    while (cursor <= normalizedSource.length - normalizedName.length) {
+      const index = normalizedSource.indexOf(normalizedName, cursor);
+      if (index < 0) break;
+      const endIndex = index + normalizedName.length;
+      const before = normalizedSource[index - 1];
+      const after = normalizedSource[endIndex];
+      if ((!before || before === " ") && (!after || after === " ")) {
+        const start = starts[index];
+        const end = ends[endIndex - 1];
+        if (start !== undefined && end !== undefined) {
+          const sourceName = sourceCharacters.slice(start, end).join("");
+          matches.push({ sourceName, start, end, resolution: resolveExerciseReference(sourceName, catalog) });
+        }
+      }
+      cursor = index + 1;
+    }
+  }
+
+  matches.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
+  const selected: TextMatch[] = [];
+  for (const match of matches) {
+    if (selected.some(item => match.start < item.end && match.end > item.start)) continue;
+    if (selected.some(item => item.start === match.start && item.end === match.end)) continue;
+    selected.push(match);
+  }
+  return selected;
+}
+
+function buildTextMentions(matches: TextMatch[], existing: RoutineMention[]): RoutineMention[] {
+  const result = [...existing];
+  for (const match of matches) {
+    if (match.resolution.status !== "matched") continue;
+    if (result.some(item => match.start < item.end && match.end > item.start)) continue;
+    result.push({ exercise_id: match.resolution.exerciseId, start: match.start, end: match.end, text: match.sourceName });
   }
   return result.sort((a, b) => a.start - b.start);
 }
-
 function unresolvedIssues(ir: ReturnType<typeof parseRoutineIntermediateRepresentation>): RoutineAdapterIssue[] {
   return collectEntries(ir).flatMap(entry => entry.exercises.flatMap(exercise => {
     if (exercise.resolution.status === "matched") return [];
@@ -165,21 +207,34 @@ export function RoutineInterpreterPanel({
       }));
       if (format === "text") {
         const output = toFreeTextRoutineOutput(ir);
+        const textMatches = findTextMatches(output.text, catalog);
+        const textIssues: RoutineAdapterIssue[] = textMatches.flatMap(match => {
+          if (match.resolution.status !== "ambiguous") return [];
+          return [{
+            code: "ambiguous-exercise",
+            message: `“${match.sourceName}” coincide con más de un ejercicio del catálogo.`,
+            sourceText: match.sourceName,
+            candidateIds: match.resolution.candidateIds,
+          }];
+        });
+        const matchedText = textMatches.flatMap(match => {
+          if (match.resolution.status !== "matched") return [];
+          const exercise = catalog.find(item => item.id === match.resolution.exerciseId);
+          return [{ sourceName: match.sourceName, catalogName: exercise?.name ?? match.sourceName }];
+        });
+        const issues = [...unresolved, ...textIssues].filter((issue, index, all) =>
+          all.findIndex(item => item.code === issue.code && item.sourceText === issue.sourceText) === index);
         setReview({
-          issues: [...unresolved, ...ir.unclassifiedText.map(sourceText => ({
-            code: "unclassified-text" as const,
-            message: "Este texto se conserva sin modificar, pero no se pudo clasificar como ejercicio.",
-            sourceText,
-          }))],
-          preservedText: output.preservedText,
-          matched,
-          unresolved: unresolved.length,
+          issues,
+          preservedText: [],
+          matched: matchedText.length,
+          unresolved: issues.filter(issue => issue.code === "missing-exercise" || issue.code === "ambiguous-exercise").length,
           entryCount: entries.length,
-          recognized,
+          recognized: matchedText,
           plan: null,
           text: output.text,
-          mentions: buildTextMentions(output.text, ir, mentions),
-          needsCoachReview: output.needsCoachReview || unresolved.length > 0,
+          mentions: buildTextMentions(textMatches, mentions),
+          needsCoachReview: issues.length > 0,
         });
       } else {
         const output = toBlockRoutineOutput(ir, () => crypto.randomUUID());
