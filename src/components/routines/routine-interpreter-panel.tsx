@@ -235,9 +235,6 @@ export function RoutineInterpreterPanel({
       return;
     }
     if (format === "blocks" && review.plan && !unresolvedBlocks && !incomplete) {
-      const irNotes = review.issues
-        .filter(issue => issue.code === "unclassified-text")
-        .map(issue => issue.sourceText);
       onApplyBlocks(review.plan, review.preservedText);
       setAppliedKey(`${format}\\0${source}`);
     }
