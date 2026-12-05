@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   toBlockRoutineOutput,
   toFreeTextRoutineOutput,
@@ -125,6 +125,11 @@ export function RoutineInterpreterPanel({
   const [error, setError] = useState("");
   const [review, setReview] = useState<Review | null>(null);
   const [applied, setApplied] = useState(false);
+
+  useEffect(() => {
+    setReview(null);
+    setApplied(false);
+  }, [source, format, mentions]);
 
   async function interpret() {
     if (disabled || loading || !source.trim()) return;
