@@ -754,10 +754,10 @@ test("el intérprete revisa y aplica una rutina estructurada por bloques", async
   await expect(preview).toContainText("Sentadilla");
   await expect(preview).toContainText("Plancha");
   await editor.getByRole("button", { name: "Confirmar y aplicar" }).click();
-  const firstBlock = editor.getByRole("region", { name: "Bloque 1", exact: true });
-  const secondBlock = editor.getByRole("region", { name: "Bloque 2", exact: true });
-  await expect(firstBlock).toContainText("Sentadilla");
-  await expect(secondBlock).toContainText("Plancha");
+  const renderedBlocks = editor.locator(".routine-block");
+  await expect(renderedBlocks).toHaveCount(2);
+  await expect(renderedBlocks.nth(0)).toContainText("Sentadilla");
+  await expect(renderedBlocks.nth(1)).toContainText("Plancha");
   await expect(editor.getByText("Interpretación aplicada", { exact: true })).toBeVisible();
   await expect(editor.getByText("Borrador guardado", { exact: true })).toBeVisible();
   expect(routines.operations).toEqual(["draft"]);
