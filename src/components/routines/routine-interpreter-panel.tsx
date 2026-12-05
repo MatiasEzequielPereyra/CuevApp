@@ -145,7 +145,7 @@ export function RoutineInterpreterPanel({
     setLoadingSource(source);
     setError("");
     setReview(null);
-    setApplied(false);
+    setAppliedKey(null);
     try {
       const catalog = await loadExerciseCatalog();
       if (sequence !== request.current) return;
@@ -237,7 +237,7 @@ export function RoutineInterpreterPanel({
         .filter(issue => issue.code === "unclassified-text")
         .map(issue => issue.sourceText);
       onApplyBlocks(review.plan, review.preservedText);
-      setApplied(true);
+      setAppliedKey(`${format}\\0${source}`);
     }
   }
 
@@ -314,7 +314,7 @@ export function RoutineInterpreterPanel({
           onClick={apply}>
           {applied ? "Interpretación aplicada" : "Confirmar y aplicar"}
         </button>
-        <button type="button" disabled={loading} onClick={() => { setReview(null); setApplied(false); }}>Descartar revisión</button>
+        <button type="button" disabled={loading} onClick={() => { setReview(null); setAppliedKey(null); }}>Descartar revisión</button>
       </div>
       {format === "text" && <p>
         El texto original se conserva. Para vincular un ejercicio o crear uno que no exista en el catálogo, usá la mención «@» en el editor.
