@@ -26,6 +26,7 @@ type Review = {
   preservedText: string[];
   matched: number;
   unresolved: number;
+  entryCount: number;
   plan: PlanV2 | null;
   text: string | null;
   mentions: RoutineMention[];
@@ -152,6 +153,8 @@ export function RoutineInterpreterPanel({
           preservedText: output.preservedText,
           matched,
           unresolved: unresolved.length,
+          entryCount: entries.length,
+          entryCount: entries.length,
           plan: null,
           text: output.text,
           mentions: buildTextMentions(output.text, ir, mentions),
@@ -231,6 +234,7 @@ export function RoutineInterpreterPanel({
         <summary>Texto e indicaciones conservadas ({review.preservedText.length})</summary>
         {review.preservedText.map((item, index) => <p key={index}>{item}</p>)}
       </details>}
+      {format === "blocks" && review.entryCount === 0 && <p role="alert">No encontramos ejercicios estructurados para convertir. Revisá el texto y usá el formato de texto libre si querés conservar indicaciones sin bloques.</p>}
       {format === "blocks" && (unresolvedBlocks || !review.plan) && <p role="alert">
         No se puede aplicar una rutina por bloques mientras haya ejercicios sin resolver. Corregí el nombre o agregá el ejercicio al catálogo y volvé a interpretar.
       </p>}
@@ -239,7 +243,7 @@ export function RoutineInterpreterPanel({
       </p>}
       <div className="routine-actions">
         <button type="button" className="routine-primary" disabled={disabled || applied
-          || (format === "blocks" && (!review.plan || unresolvedBlocks || incomplete))}
+          || (format === "blocks" && (!review.plan || review.entryCount === 0 || unresolvedBlocks || incomplete))}
           onClick={apply}>
           {applied ? "Interpretación aplicada" : "Confirmar y aplicar"}
         </button>
