@@ -1,0 +1,253 @@
+"use client";
+
+import { useState } from "react";
+import {
+  toBlockRoutineOutput,
+  toFreeTextRoutineOutput,
+  type RoutineAdapterIssue,
+} from "@/lib/routines/routine-adapters";
+import { parseRoutineIntermediateRepresentation } from "@/lib/routines/routine-ir";
+import type { RoutineMention } from "@/lib/routines/mentions";
+import type { Exercise, PlanV2 } from "@/lib/routines/types";
+
+type Format = "text" | "blocks";
+type Props = {
+  format: Format;
+  source: string;
+  mentions?: RoutineMention[];
+  disabled: boolean;
+  onSourceChange?: (value: string) => void;
+  onApplyText: (value: string, mentions: RoutineMention[]) => void;
+  onApplyBlocks: (plan: PlanV2, preservedNotes: string[]) => void;
+};
+
+type Review = {
+  issues: RoutineAdapterIssue[];
+  preservedText: string[];
+  matched: number;
+  unresolved: number;
+  plan: PlanV2 | null;
+  text: string | null;
+  mentions: RoutineMention[];
+  needsCoachReview: boolean;
+};
+
+async function loadExerciseCatalog(): Promise<Exercise[]> {
+  const exercises: Exercise[] = [];
+  let offset = 0;
+  for (let page = 0; page < 100; page++) {
+    const response = await fetch(
+      `/api/ejercicios?${new URLSearchParams({ active: "1", offset: String(offset) })}`,
+      { cache: "no-store", signal: AbortSignal.timeout(15000) },
+    );
+    const result = await response.json();
+    if (!response.ok || !Array.isArray(result.exercises)) {
+      throw new Error(result.message || "No pudimos cargar el catálogo de ejercicios.");
+    }
+    exercises.push(...result.exercises);
+    if (result.next === null || result.next === undefined) return exercises;
+    if (!Number.isSafeInteger(result.next) || result.next <= offset) {
+      throw new Error("El catálogo devolvió una paginación inválida.");
+    }
+    offset = result.next;
+  }
+  throw new Error("El catálogo es demasiado grande para interpretarlo en una sola operación.");
+}
+
+function collectEntries(ir: ReturnType<typeof parseRoutineIntermediateRepresentation>) {
+  return ir.days.flatMap(day => [
+    ...day.warmup,
+    ...day.sections.flatMap(section => section.entries),
+  ]);
+}
+
+function buildTextMentions(
+  source: string,
+  ir: ReturnType<typeof parseRoutineIntermediateRepresentation>,
+  existing: RoutineMention[],
+): RoutineMention[] {
+  const result = [...existing];
+  let searchFrom = 0;
+  for (const entry of collectEntries(ir)) {
+    const entryStart = source.indexOf(entry.sourceText, searchFrom);
+    if (entryStart < 0) continue;
+    const entryEnd = entryStart + entry.sourceText.length;
+    let cursor = entryStart;
+    for (const exercise of entry.exercises) {
+      if (exercise.resolution.status !== "matched") continue;
+      const startUtf16 = source.indexOf(exercise.sourceName, cursor);
+      if (startUtf16 < 0 || startUtf16 + exercise.sourceName.length > entryEnd) continue;
+      const endUtf16 = startUtf16 + exercise.sourceName.length;
+      const start = Array.from(source.slice(0, startUtf16)).length;
+      const end = Array.from(source.slice(0, endUtf16)).length;
+      const overlaps = result.some(item => start < item.end && end > item.start);
+      if (!overlaps) {
+        result.push({
+          exercise_id: exercise.resolution.exerciseId,
+          start,
+          end,
+          text: exercise.sourceName,
+        });
+      }
+      cursor = endUtf16;
+    }
+    searchFrom = entryEnd;
+  }
+  return result.sort((a, b) => a.start - b.start);
+}
+
+function unresolvedIssues(ir: ReturnType<typeof parseRoutineIntermediateRepresentation>): RoutineAdapterIssue[] {
+  return collectEntries(ir).flatMap(entry => entry.exercises.flatMap(exercise => {
+    if (exercise.resolution.status === "matched") return [];
+    const ambiguous = exercise.resolution.status === "ambiguous";
+    return [{
+      code: ambiguous ? "ambiguous-exercise" as const : "missing-exercise" as const,
+      message: ambiguous
+        ? `“${exercise.sourceName}” coincide con más de un ejercicio del catálogo.`
+        : `“${exercise.sourceName}” no existe en el catálogo.`,
+      sourceText: entry.sourceText,
+      ...(ambiguous ? { candidateIds: exercise.resolution.candidateIds } : {}),
+    }];
+  }));
+}
+
+export function RoutineInterpreterPanel({
+  format,
+  source,
+  mentions = [],
+  disabled,
+  onSourceChange,
+  onApplyText,
+  onApplyBlocks,
+}: Props) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [review, setReview] = useState<Review | null>(null);
+  const [applied, setApplied] = useState(false);
+
+  async function interpret() {
+    if (disabled || loading || !source.trim()) return;
+    setLoading(true);
+    setError("");
+    setReview(null);
+    setApplied(false);
+    try {
+      const catalog = await loadExerciseCatalog();
+      const ir = parseRoutineIntermediateRepresentation(source, catalog.map(item => ({
+        id: item.id,
+        name: item.name,
+      })));
+      const entries = collectEntries(ir);
+      const matched = entries.reduce((total, entry) => total
+        + entry.exercises.filter(item => item.resolution.status === "matched").length, 0);
+      const unresolved = unresolvedIssues(ir);
+      if (format === "text") {
+        const output = toFreeTextRoutineOutput(ir);
+        setReview({
+          issues: [...unresolved, ...ir.unclassifiedText.map(sourceText => ({
+            code: "unclassified-text" as const,
+            message: "Este texto se conserva sin modificar, pero no se pudo clasificar como ejercicio.",
+            sourceText,
+          }))],
+          preservedText: output.preservedText,
+          matched,
+          unresolved: unresolved.length,
+          plan: null,
+          text: output.text,
+          mentions: buildTextMentions(output.text, ir, mentions),
+          needsCoachReview: output.needsCoachReview || unresolved.length > 0,
+        });
+      } else {
+        const output = toBlockRoutineOutput(ir, () => crypto.randomUUID());
+        setReview({
+          issues: output.issues,
+          preservedText: output.preservedText,
+          matched,
+          unresolved: unresolved.length,
+          plan: output.plan,
+          text: null,
+          mentions: [],
+          needsCoachReview: output.needsCoachReview,
+        });
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "No pudimos interpretar el texto.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const incomplete = review?.issues.some(issue => issue.code === "incomplete-prescription") ?? false;
+  const unresolvedBlocks = review?.issues.some(issue =>
+    issue.code === "missing-exercise" || issue.code === "ambiguous-exercise" || issue.code === "empty-entry") ?? false;
+
+  function apply() {
+    if (!review || applied || disabled) return;
+    if (format === "text" && review.text !== null) {
+      onApplyText(review.text, review.mentions);
+      setApplied(true);
+      return;
+    }
+    if (format === "blocks" && review.plan && !unresolvedBlocks && !incomplete) {
+      const irNotes = review.issues
+        .filter(issue => issue.code === "unclassified-text")
+        .map(issue => issue.sourceText);
+      onApplyBlocks(review.plan, [...new Set(irNotes)]);
+      setApplied(true);
+    }
+  }
+
+  return <section className="routine-interpreter-panel" aria-label="Interpretar rutina">
+    {format === "blocks" && <label>
+      Texto de la rutina para interpretar
+      <textarea
+        rows={7}
+        maxLength={40000}
+        value={source}
+        disabled={disabled || loading}
+        onChange={event => { onSourceChange?.(event.target.value); setReview(null); setApplied(false); }}
+        placeholder={"Pegá o escribí la rutina para convertirla en días y bloques…"}
+      />
+    </label>}
+    <div className="routine-actions">
+      <button type="button" className="routine-primary" disabled={disabled || loading || !source.trim()} onClick={() => void interpret()}>
+        {loading ? "Interpretando…" : "Interpretar"}
+      </button>
+      {review && <span role="status">{review.matched} ejercicios reconocidos · {review.unresolved} sin resolver</span>}
+    </div>
+    {error && <p role="alert">{error}</p>}
+    {review && <div className="routine-interpreter-review" aria-live="polite">
+      <h3>Revisión de la interpretación</h3>
+      {review.needsCoachReview
+        ? <p role="status">La rutina contiene elementos que requieren revisión. No se aplicará nada hasta que confirmes.</p>
+        : <p role="status">No se detectaron incidencias. Revisá igualmente el resultado antes de aplicarlo.</p>}
+      {!!review.issues.length && <ul>
+        {review.issues.map((issue, index) => <li key={`${issue.code}-${index}`}>
+          <strong>{issue.message}</strong>
+          <span>{issue.sourceText}</span>
+        </li>)}
+      </ul>}
+      {!!review.preservedText.length && <details>
+        <summary>Texto e indicaciones conservadas ({review.preservedText.length})</summary>
+        {review.preservedText.map((item, index) => <p key={index}>{item}</p>)}
+      </details>}
+      {format === "blocks" && (unresolvedBlocks || !review.plan) && <p role="alert">
+        No se puede aplicar una rutina por bloques mientras haya ejercicios sin resolver. Corregí el nombre o agregá el ejercicio al catálogo y volvé a interpretar.
+      </p>}
+      {format === "blocks" && incomplete && <p role="alert">
+        Hay prescripciones incompletas. Completá las series y las repeticiones o duración antes de aplicar; no se utilizarán valores predeterminados.
+      </p>}
+      <div className="routine-actions">
+        <button type="button" className="routine-primary" disabled={disabled || applied
+          || (format === "blocks" && (!review.plan || unresolvedBlocks || incomplete))}
+          onClick={apply}>
+          {applied ? "Interpretación aplicada" : "Confirmar y aplicar"}
+        </button>
+        <button type="button" disabled={loading} onClick={() => { setReview(null); setApplied(false); }}>Descartar revisión</button>
+      </div>
+      {format === "text" && review.unresolved > 0 && <p>
+        El texto original se conserva. Para vincular los ejercicios pendientes, usá la mención «@» en el editor; desde allí podés elegir uno del catálogo o crear uno nuevo.
+      </p>}
+    </div>}
+  </section>;
+}
