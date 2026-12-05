@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   toBlockRoutineOutput,
   toFreeTextRoutineOutput,
@@ -126,20 +126,26 @@ export function RoutineInterpreterPanel({
   const [error, setError] = useState("");
   const [review, setReview] = useState<Review | null>(null);
   const [applied, setApplied] = useState(false);
+  const request = useRef(0);
 
   useEffect(() => {
+    request.current += 1;
     setReview(null);
     setApplied(false);
+    setLoading(false);
+    setError("");
   }, [source, format]);
 
   async function interpret() {
     if (disabled || loading || !source.trim()) return;
+    const sequence = ++request.current;
     setLoading(true);
     setError("");
     setReview(null);
     setApplied(false);
     try {
       const catalog = await loadExerciseCatalog();
+      if (sequence !== request.current) return;
       const ir = parseRoutineIntermediateRepresentation(source, catalog.map(item => ({
         id: item.id,
         name: item.name,
@@ -180,9 +186,9 @@ export function RoutineInterpreterPanel({
         });
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "No pudimos interpretar el texto.");
+      if (sequence === request.current) setError(cause instanceof Error ? cause.message : "No pudimos interpretar el texto.");
     } finally {
-      setLoading(false);
+      if (sequence === request.current) setLoading(false);
     }
   }
 
