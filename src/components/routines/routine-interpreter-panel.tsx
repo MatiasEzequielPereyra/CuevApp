@@ -149,10 +149,21 @@ export function RoutineInterpreterPanel({
     try {
       const catalog = await loadExerciseCatalog();
       if (sequence !== request.current) return;
-      const ir = parseRoutineIntermediateRepresentation(source, catalog.map(item => ({
-        id: item.id,
-        name: item.name,
-      })));
+      // A selection made through the @ autocomplete is an explicit coach
+      // resolution. Feed that exact UUID-backed label to the parser as an alias;
+      // never infer or create a catalog match from free-form text.
+      const mentionedCatalog = catalog.map(item => {
+        const selectedLabels = sourceMentions
+          .filter(mention => mention.exercise_id === item.id
+            && Array.from(source).slice(mention.start, mention.end).join("") === mention.text)
+          .map(mention => mention.text);
+        return {
+          id: item.id,
+          name: item.name,
+          aliases: [...new Set(selectedLabels)],
+        };
+      });
+      const ir = parseRoutineIntermediateRepresentation(source, mentionedCatalog);
       const entries = collectEntries(ir);
       const matched = entries.reduce((total, entry) => total
         + entry.exercises.filter(item => item.resolution.status === "matched").length, 0);
