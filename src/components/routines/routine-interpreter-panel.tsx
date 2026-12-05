@@ -70,7 +70,7 @@ function buildStructuredTextMatches(
   source: string,
   ir: ReturnType<typeof parseRoutineIntermediateRepresentation>,
 ): { matches: RoutineTextMatch[]; ranges: Array<{ start: number; end: number }> } {
-  const matches: TextMatch[] = [];
+  const matches: RoutineTextMatch[] = [];
   const ranges: Array<{ start: number; end: number }> = [];
   let searchFrom = 0;
   for (const entry of collectEntries(ir)) {
