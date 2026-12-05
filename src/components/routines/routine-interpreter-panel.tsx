@@ -235,7 +235,12 @@ export function RoutineInterpreterPanel({
       return;
     }
     if (format === "blocks" && review.plan && !unresolvedBlocks && !incomplete) {
-      onApplyBlocks(review.plan, review.preservedText);
+      // Exercise-specific details already live in each PlanV2 exercise.note.
+      // Only unclassified fragments belong in the routine's general observations.
+      const preservedObservations = review.issues
+        .filter(issue => issue.code === "unclassified-text")
+        .map(issue => issue.sourceText);
+      onApplyBlocks(review.plan, preservedObservations);
       setAppliedKey(`${format}\\0${source}`);
     }
   }
