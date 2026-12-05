@@ -234,6 +234,23 @@ export function RoutineInterpreterPanel({
         <summary>Texto e indicaciones conservadas ({review.preservedText.length})</summary>
         {review.preservedText.map((item, index) => <p key={index}>{item}</p>)}
       </details>}
+      {format === "blocks" && review.plan && <details className="routine-interpreter-plan-preview" open>
+        <summary>Vista previa de días y bloques ({review.plan.days.length} días)</summary>
+        {review.plan.days.map(day => <section key={day.id}>
+          <h4>{day.name}</h4>
+          {day.blocks.map(block => <div key={block.id}>
+            <strong>{block.name} · {block.rounds} {block.rounds === 1 ? "vuelta" : "vueltas"}</strong>
+            <ul>
+              {block.exercises.map(exercise => <li key={exercise.id}>
+                {exercise.name} — {exercise.mode === "time"
+                  ? `${exercise.duration} ${exercise.unit === "seconds" ? "seg" : "min"}`
+                  : `${exercise.reps} repeticiones${exercise.weight_kg === null ? "" : ` · ${exercise.weight_kg} kg`}`}
+                {exercise.note && <span>{exercise.note}</span>}
+              </li>)}
+            </ul>
+          </div>)}
+        </section>)}
+      </details>}
       {format === "blocks" && review.entryCount === 0 && <p role="alert">No encontramos ejercicios estructurados para convertir. Revisá el texto y usá el formato de texto libre si querés conservar indicaciones sin bloques.</p>}
       {format === "blocks" && (unresolvedBlocks || !review.plan) && <p role="alert">
         No se puede aplicar una rutina por bloques mientras haya ejercicios sin resolver. Corregí el nombre o agregá el ejercicio al catálogo y volvé a interpretar.
