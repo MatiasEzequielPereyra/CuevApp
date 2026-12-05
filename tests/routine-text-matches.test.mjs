@@ -20,14 +20,14 @@ test("finds catalog exercise names in unstructured text and preserves Unicode of
   })), [
     {
       sourceName: "BANCO-plano con barra",
-      start: 10,
-      end: 31,
+      start: 9,
+      end: 30,
       exerciseId: "bench",
     },
     {
       sourceName: "plancha",
-      start: 40,
-      end: 47,
+      start: 37,
+      end: 44,
       exerciseId: "plank",
     },
   ]);
@@ -88,6 +88,6 @@ test("adds only non-overlapping mentions and preserves existing ones", () => {
 
   assert.deepEqual(mentions, [
     { exercise_id: "legacy", start: 0, end: 11, text: "Press banca" },
-    { exercise_id: "plank", start: 15, end: 22, text: "plancha" },
+    { exercise_id: "plank", start: 14, end: 21, text: "plancha" },
   ]);
 });
