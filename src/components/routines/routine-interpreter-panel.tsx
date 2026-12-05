@@ -312,8 +312,8 @@ export function RoutineInterpreterPanel({
         </button>
         <button type="button" disabled={loading} onClick={() => { setReview(null); setApplied(false); }}>Descartar revisión</button>
       </div>
-      {format === "text" && review.unresolved > 0 && <p>
-        El texto original se conserva. Para vincular los ejercicios pendientes, usá la mención «@» en el editor; desde allí podés elegir uno del catálogo o crear uno nuevo.
+      {format === "text" && <p>
+        El texto original se conserva. Para vincular un ejercicio o crear uno que no exista en el catálogo, usá la mención «@» en el editor.
       </p>}
     </div>}
   </section>;
