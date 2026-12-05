@@ -7,7 +7,7 @@ import {
   type RoutineAdapterIssue,
 } from "@/lib/routines/routine-adapters";
 import { parseRoutineIntermediateRepresentation } from "@/lib/routines/routine-ir";
-import { normalizeExerciseName, resolveExerciseReference, type RoutineExerciseCandidate } from "@/lib/routines/interpreter";
+import { findRoutineTextMatches, buildRoutineTextMentions, type RoutineTextMatch } from "@/lib/routines/routine-text-matches";
 import type { RoutineMention } from "@/lib/routines/mentions";
 import type { Exercise, PlanV2 } from "@/lib/routines/types";
 import { TextRoutineEditor } from "@/components/routines/text-routine-editor";
@@ -69,7 +69,7 @@ function collectEntries(ir: ReturnType<typeof parseRoutineIntermediateRepresenta
 function buildStructuredTextMatches(
   source: string,
   ir: ReturnType<typeof parseRoutineIntermediateRepresentation>,
-): { matches: TextMatch[]; ranges: Array<{ start: number; end: number }> } {
+): { matches: RoutineTextMatch[]; ranges: Array<{ start: number; end: number }> } {
   const matches: TextMatch[] = [];
   const ranges: Array<{ start: number; end: number }> = [];
   let searchFrom = 0;
@@ -98,85 +98,6 @@ function buildStructuredTextMatches(
   return { matches, ranges };
 }
 
-type TextMatch = {
-  sourceName: string;
-  start: number;
-  end: number;
-  resolution: ReturnType<typeof resolveExerciseReference>;
-};
-
-function findTextMatches(source: string, catalog: readonly RoutineExerciseCandidate[], excludedRanges: Array<{ start: number; end: number }> = []): TextMatch[] {
-  const sourceCharacters = Array.from(source);
-  const normalizedCharacters: string[] = [];
-  const starts: number[] = [];
-  const ends: number[] = [];
-
-  sourceCharacters.forEach((character, index) => {
-    const folded = character.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es");
-    for (const unit of Array.from(folded)) {
-      if (/[\p{L}\p{N}]/u.test(unit)) {
-        normalizedCharacters.push(unit);
-        starts.push(index);
-        ends.push(index + 1);
-      } else if (normalizedCharacters.length && normalizedCharacters.at(-1) !== " ") {
-        normalizedCharacters.push(" ");
-        starts.push(index);
-        ends.push(index + 1);
-      }
-    }
-  });
-  while (normalizedCharacters.at(-1) === " ") {
-    normalizedCharacters.pop();
-    starts.pop();
-    ends.pop();
-  }
-  const normalizedSource = normalizedCharacters.join("");
-  const matches: TextMatch[] = [];
-
-  for (const exercise of catalog) {
-    const normalizedName = normalizeExerciseName(exercise.name);
-    if (!normalizedName) continue;
-    let cursor = 0;
-    while (cursor <= normalizedSource.length - normalizedName.length) {
-      const index = normalizedSource.indexOf(normalizedName, cursor);
-      if (index < 0) break;
-      const endIndex = index + normalizedName.length;
-      const before = normalizedSource[index - 1];
-      const after = normalizedSource[endIndex];
-      if ((!before || before === " ") && (!after || after === " ")) {
-        const start = starts[index];
-        const end = ends[endIndex - 1];
-        if (start !== undefined && end !== undefined) {
-          const excluded = excludedRanges.some(range => start < range.end && end > range.start);
-          if (!excluded) {
-            const sourceName = sourceCharacters.slice(start, end).join("");
-            matches.push({ sourceName, start, end, resolution: resolveExerciseReference(sourceName, catalog) });
-          }
-        }
-      }
-      cursor = index + 1;
-    }
-  }
-
-  matches.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
-  const selected: TextMatch[] = [];
-  for (const match of matches) {
-    if (selected.some(item => match.start < item.end && match.end > item.start)) continue;
-    if (selected.some(item => item.start === match.start && item.end === match.end)) continue;
-    selected.push(match);
-  }
-  return selected;
-}
-
-function buildTextMentions(matches: TextMatch[], existing: RoutineMention[]): RoutineMention[] {
-  const result = [...existing];
-  for (const match of matches) {
-    if (match.resolution.status !== "matched") continue;
-    if (result.some(item => match.start < item.end && match.end > item.start)) continue;
-    result.push({ exercise_id: match.resolution.exerciseId, start: match.start, end: match.end, text: match.sourceName });
-  }
-  return result.sort((a, b) => a.start - b.start);
-}
 function unresolvedIssues(ir: ReturnType<typeof parseRoutineIntermediateRepresentation>): RoutineAdapterIssue[] {
   return collectEntries(ir).flatMap(entry => entry.exercises.flatMap(exercise => {
     if (exercise.resolution.status === "matched") return [];
@@ -243,7 +164,7 @@ export function RoutineInterpreterPanel({
       if (format === "text") {
         const output = toFreeTextRoutineOutput(ir);
         const structuredMatches = buildStructuredTextMatches(output.text, ir);
-        const unstructuredMatches = findTextMatches(output.text, catalog, structuredMatches.ranges);
+        const unstructuredMatches = findRoutineTextMatches(output.text, catalog, structuredMatches.ranges);
         const textMatches = [...structuredMatches.matches, ...unstructuredMatches].sort((a, b) => a.start - b.start);
         const textIssues: RoutineAdapterIssue[] = unstructuredMatches.flatMap(match => {
           if (match.resolution.status !== "ambiguous") return [];
@@ -271,7 +192,7 @@ export function RoutineInterpreterPanel({
           recognized: matchedText,
           plan: null,
           text: output.text,
-          mentions: buildTextMentions(textMatches, mentions),
+          mentions: buildRoutineTextMentions(textMatches, mentions),
           needsCoachReview: issues.length > 0,
         });
       } else {
