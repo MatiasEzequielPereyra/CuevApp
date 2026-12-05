@@ -124,7 +124,7 @@ export function RoutineInterpreterPanel({
   onApplyText,
   onApplyBlocks,
 }: Props) {
-  const [loadingSource, setLoadingSource] = useState<string | null>(null);
+  const [loadingRequest, setLoadingRequest] = useState<{ source: string; sequence: number } | null>(null);
   const [error, setError] = useState("");
   const [reviewState, setReview] = useState<Review | null>(null);
   const [appliedKey, setAppliedKey] = useState<string | null>(null);
@@ -135,14 +135,14 @@ export function RoutineInterpreterPanel({
     request.current += 1;
   }, [source, format]);
 
-  const loading = loadingSource === source;
+  const loading = loadingRequest?.source === source && loadingRequest.sequence === request.current;
   const review = reviewState && reviewState.source === source && reviewState.format === format ? reviewState : null;
   const applied = appliedKey === `${format}\\0${source}`;
 
   async function interpret() {
     if (disabled || loading || !source.trim()) return;
     const sequence = ++request.current;
-    setLoadingSource(source);
+    setLoadingRequest({ source, sequence });
     setError("");
     setReview(null);
     setAppliedKey(null);
@@ -217,7 +217,7 @@ export function RoutineInterpreterPanel({
     } catch (cause) {
       if (sequence === request.current) setError(cause instanceof Error ? cause.message : "No pudimos interpretar el texto.");
     } finally {
-      if (sequence === request.current) setLoadingSource(null);
+      if (sequence === request.current) setLoadingRequest(null);
     }
   }
 
