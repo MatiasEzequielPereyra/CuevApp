@@ -704,7 +704,7 @@ test("UX-002 combina estado, cuota, rutina y acceso con datos reales del contrat
 
 
 test("el intérprete convierte coincidencias del catálogo en menciones en texto libre", async ({ page }) => {
-  await page.route(/\\/api\\/ejercicios\\?offset=0$/, route => route.fulfill({
+  await page.route(/\/api\/ejercicios\?offset=0$/, route => route.fulfill({
     status: 200,
     contentType: "application/json",
     body: JSON.stringify({ exercises: [
@@ -715,7 +715,7 @@ test("el intérprete convierte coincidencias del catálogo en menciones en texto
   await page.goto(`${origin}/rutinas?alumno=${shortId}`);
   const editor = page.getByRole("region", { name: "Editor de rutina" });
   await editor.getByRole("button", { name: "Texto libre" }).click();
-  const source = "Día 1\\nA. Sentadilla 3x8\\nB. Plancha 3x30seg";
+  const source = "Día 1\nA. Sentadilla 3x8\nB. Plancha 3x30seg";
   const textarea = editor.getByRole("textbox", { name: "Rutina en texto libre" });
   await textarea.fill(source);
   await editor.getByRole("button", { name: "Interpretar", exact: true }).click();
@@ -733,7 +733,7 @@ test("el intérprete convierte coincidencias del catálogo en menciones en texto
 });
 
 test("el intérprete revisa y aplica una rutina estructurada por bloques", async ({ page }) => {
-  await page.route(/\\/api\\/ejercicios\\?offset=0$/, route => route.fulfill({
+  await page.route(/\/api\/ejercicios\?offset=0$/, route => route.fulfill({
     status: 200,
     contentType: "application/json",
     body: JSON.stringify({ exercises: [
@@ -744,7 +744,7 @@ test("el intérprete revisa y aplica una rutina estructurada por bloques", async
   await page.goto(`${origin}/rutinas?alumno=${shortId}`);
   const editor = page.getByRole("region", { name: "Editor de rutina" });
   const source = editor.getByRole("textbox", { name: "Texto de la rutina para interpretar" });
-  await source.fill("Día 1\\nA. Sentadilla 3x8\\nB. Plancha 3x30seg");
+  await source.fill("Día 1\nA. Sentadilla 3x8\nB. Plancha 3x30seg");
   await editor.getByRole("button", { name: "Interpretar", exact: true }).click();
   await expect(editor.getByRole("heading", { name: "Revisión de la interpretación" })).toBeVisible();
   await expect(editor.getByText("2 ejercicios reconocidos · 0 sin resolver", { exact: true })).toBeVisible();
