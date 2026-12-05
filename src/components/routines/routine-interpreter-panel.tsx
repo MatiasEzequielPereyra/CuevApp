@@ -130,7 +130,7 @@ export function RoutineInterpreterPanel({
   useEffect(() => {
     setReview(null);
     setApplied(false);
-  }, [source, format, mentions]);
+  }, [source, format]);
 
   async function interpret() {
     if (disabled || loading || !source.trim()) return;
