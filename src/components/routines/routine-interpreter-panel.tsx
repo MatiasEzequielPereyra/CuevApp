@@ -135,7 +135,7 @@ export function RoutineInterpreterPanel({
     request.current += 1;
   }, [source, format]);
 
-  const loading = loadingRequest?.source === source && loadingRequest.sequence === request.current;
+  const loading = loadingRequest?.source === source;
   const review = reviewState && reviewState.source === source && reviewState.format === format ? reviewState : null;
   const applied = appliedKey === `${format}\\0${source}`;
 
@@ -253,6 +253,7 @@ export function RoutineInterpreterPanel({
       disabled={disabled || loading}
       onChange={(value, nextMentions) => {
         onSourceChange?.(value);
+        setLoadingRequest(null);
         setSourceMentions(nextMentions);
         setReview(null);
         setAppliedKey(null);
