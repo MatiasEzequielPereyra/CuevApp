@@ -158,8 +158,9 @@ export function RoutineInterpreterPanel({
         + entry.exercises.filter(item => item.resolution.status === "matched").length, 0);
       const unresolved = unresolvedIssues(ir);
       const recognized = entries.flatMap(entry => entry.exercises.flatMap(exercise => {
-        if (exercise.resolution.status !== "matched") return [];
-        const catalogExercise = catalog.find(item => item.id === exercise.resolution.exerciseId);
+        const resolution = exercise.resolution;
+        if (resolution.status !== "matched") return [];
+        const catalogExercise = catalog.find(item => item.id === resolution.exerciseId);
         return [{ sourceName: exercise.sourceName, catalogName: catalogExercise?.name ?? exercise.sourceName }];
       }));
       if (format === "text") {
