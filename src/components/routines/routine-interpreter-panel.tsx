@@ -7,6 +7,7 @@ import {
   type RoutineAdapterIssue,
 } from "@/lib/routines/routine-adapters";
 import { parseRoutineIntermediateRepresentation } from "@/lib/routines/routine-ir";
+import type { RoutineMention } from "@/lib/routines/mentions";
 import { findRoutineTextMatches, buildRoutineTextMentions, type RoutineTextMatch } from "@/lib/routines/routine-text-matches";
 import type { Exercise, PlanV2 } from "@/lib/routines/types";
 
@@ -14,6 +15,7 @@ type Format = "text" | "blocks";
 type Props = {
   format: Format;
   source: string;
+  mentions?: RoutineMention[];
   disabled: boolean;
   onSourceChange?: (value: string) => void;
   onApplyText: (value: string, mentions: RoutineMention[]) => void;
@@ -31,6 +33,7 @@ type Review = {
   recognized: Array<{ sourceName: string; catalogName: string }>;
   plan: PlanV2 | null;
   text: string | null;
+  mentions: RoutineMention[];
   needsCoachReview: boolean;
 };
 
@@ -113,6 +116,7 @@ function unresolvedIssues(ir: ReturnType<typeof parseRoutineIntermediateRepresen
 export function RoutineInterpreterPanel({
   format,
   source,
+  mentions = [],
   disabled,
   onSourceChange,
   onApplyText,
