@@ -745,6 +745,10 @@ test("el intérprete revisa y aplica una rutina estructurada por bloques", async
   const editor = page.getByRole("region", { name: "Editor de rutina" });
   const source = editor.getByRole("textbox", { name: "Texto de la rutina para interpretar" });
   await source.fill("Día 1\nA. Sentadilla 3x8\nB. Plancha 3x30seg");
+  await expect(source).toHaveValue("Día 1\nA. Sentadilla 3x8\nB. Plancha 3x30seg");
+  await expect(editor.locator(".routine-text-mention-count")).toHaveCount(0);
+  await expect(editor.getByRole("listbox", { name: "Ejercicios sugeridos" })).toHaveCount(0);
+  await expect(editor.getByRole("button", { name: "Interpretar", exact: true })).toBeEnabled();
   await editor.getByRole("button", { name: "Interpretar", exact: true }).click();
   await expect(editor.getByRole("heading", { name: "Revisión de la interpretación" })).toBeVisible();
   await expect(editor.getByText("2 ejercicios reconocidos · 0 sin resolver", { exact: true })).toBeVisible();
