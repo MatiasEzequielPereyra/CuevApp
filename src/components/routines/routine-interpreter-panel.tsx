@@ -8,16 +8,12 @@ import {
 } from "@/lib/routines/routine-adapters";
 import { parseRoutineIntermediateRepresentation } from "@/lib/routines/routine-ir";
 import { findRoutineTextMatches, buildRoutineTextMentions, type RoutineTextMatch } from "@/lib/routines/routine-text-matches";
-import type { RoutineMention } from "@/lib/routines/mentions";
 import type { Exercise, PlanV2 } from "@/lib/routines/types";
-import { TextRoutineEditor } from "@/components/routines/text-routine-editor";
 
 type Format = "text" | "blocks";
-const EMPTY_MENTIONS: RoutineMention[] = [];
 type Props = {
   format: Format;
   source: string;
-  mentions?: RoutineMention[];
   disabled: boolean;
   onSourceChange?: (value: string) => void;
   onApplyText: (value: string, mentions: RoutineMention[]) => void;
@@ -35,7 +31,6 @@ type Review = {
   recognized: Array<{ sourceName: string; catalogName: string }>;
   plan: PlanV2 | null;
   text: string | null;
-  mentions: RoutineMention[];
   needsCoachReview: boolean;
 };
 
@@ -118,7 +113,6 @@ function unresolvedIssues(ir: ReturnType<typeof parseRoutineIntermediateRepresen
 export function RoutineInterpreterPanel({
   format,
   source,
-  mentions = EMPTY_MENTIONS,
   disabled,
   onSourceChange,
   onApplyText,
@@ -128,7 +122,6 @@ export function RoutineInterpreterPanel({
   const [error, setError] = useState("");
   const [reviewState, setReview] = useState<Review | null>(null);
   const [appliedKey, setAppliedKey] = useState<string | null>(null);
-  const [sourceMentions, setSourceMentions] = useState<RoutineMention[]>([]);
   const request = useRef(0);
 
   useEffect(() => {
@@ -149,21 +142,7 @@ export function RoutineInterpreterPanel({
     try {
       const catalog = await loadExerciseCatalog();
       if (sequence !== request.current) return;
-      // A selection made through the @ autocomplete is an explicit coach
-      // resolution. Feed that exact UUID-backed label to the parser as an alias;
-      // never infer or create a catalog match from free-form text.
-      const mentionedCatalog = catalog.map(item => {
-        const selectedLabels = sourceMentions
-          .filter(mention => mention.exercise_id === item.id
-            && Array.from(source).slice(mention.start, mention.end).join("") === mention.text)
-          .map(mention => mention.text);
-        return {
-          id: item.id,
-          name: item.name,
-          aliases: [...new Set(selectedLabels)],
-        };
-      });
-      const ir = parseRoutineIntermediateRepresentation(source, mentionedCatalog);
+      const ir = parseRoutineIntermediateRepresentation(source, catalog.map(item => ({ id: item.id, name: item.name })));
       const entries = collectEntries(ir);
       const matched = entries.reduce((total, entry) => total
         + entry.exercises.filter(item => item.resolution.status === "matched").length, 0);
@@ -257,19 +236,23 @@ export function RoutineInterpreterPanel({
   }
 
   return <section className="routine-interpreter-panel" aria-label="Interpretar rutina">
-    {format === "blocks" && <TextRoutineEditor
-      label="Texto de la rutina para interpretar"
-      value={source}
-      mentions={sourceMentions}
-      disabled={disabled || loading}
-      onChange={(value, nextMentions) => {
-        onSourceChange?.(value);
-        setLoadingRequest(null);
-        setSourceMentions(nextMentions);
-        setReview(null);
-        setAppliedKey(null);
-      }}
-    />}
+    {format === "blocks" && <div className="routine-interpreter-source">
+      <label htmlFor="routine-interpreter-block-source">Texto de la rutina para interpretar</label>
+      <textarea
+        id="routine-interpreter-block-source"
+        rows={12}
+        maxLength={40000}
+        value={source}
+        disabled={disabled || loading}
+        onChange={event => {
+          onSourceChange?.(event.target.value);
+          setLoadingRequest(null);
+          setReview(null);
+          setAppliedKey(null);
+        }}
+        placeholder={"Escribí o pegá la rutina por bloques…\n\nDía 1\nA. Sentadilla 3x8\nB. Plancha 3x30seg"}
+      />
+    </div>}
     <div className="routine-actions">
       <button type="button" className="routine-primary" disabled={disabled || loading || !source.trim()} onClick={() => void interpret()}>
         {loading ? "Interpretando…" : "Interpretar"}
