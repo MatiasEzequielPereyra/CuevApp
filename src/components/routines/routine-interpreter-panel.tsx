@@ -248,8 +248,9 @@ export function RoutineInterpreterPanel({
         maxLength={40000}
         value={source}
         disabled={disabled || loading}
-        onChange={event => {
-          onSourceChange?.(event.target.value);
+        onInput={event => {
+          const nextSource = event.currentTarget.value;
+          onSourceChange?.(nextSource);
           setLoadingRequest(null);
           setReview(null);
           setAppliedKey(null);
