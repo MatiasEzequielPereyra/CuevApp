@@ -477,7 +477,7 @@ test("block adapter marks missing sets or reps/duration for coach review", () =>
 });
 
 test("block adapter refuses to apply a routine with no structured exercise entries", () => {
-  const source = "Objetivo: mejorar movilidad\\nRecordar hidratarse";
+  const source = "Objetivo: mejorar movilidad\nRecordar hidratarse";
   const ir = parseRoutineIntermediateRepresentation(source, catalog);
   const output = toBlockRoutineOutput(ir, () => "unused");
 
