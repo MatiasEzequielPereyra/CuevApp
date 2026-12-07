@@ -170,12 +170,19 @@ export function toBlockRoutineOutput(
     }
   }
 
-  const hasUnresolvedExercise = issues.some(issue =>
-    issue.code === "missing-exercise" || issue.code === "ambiguous-exercise" || issue.code === "empty-entry");
   const allEntries = ir.days.flatMap(day => [
     ...day.warmup,
     ...day.sections.flatMap(section => section.entries),
   ]);
+  if (allEntries.length === 0) {
+    issues.push({
+      code: "empty-entry",
+      message: "No se identificaron ejercicios ni bloques estructurados para convertir.",
+      sourceText: ir.source,
+    });
+  }
+  const hasUnresolvedExercise = issues.some(issue =>
+    issue.code === "missing-exercise" || issue.code === "ambiguous-exercise" || issue.code === "empty-entry");
   const preservedText = [...new Set([
     ...ir.unclassifiedText,
     ...allEntries.flatMap(entry => {
