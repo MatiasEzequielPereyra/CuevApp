@@ -493,15 +493,15 @@ test("block adapter refuses to apply a routine with no structured exercise entri
 test("appends preserved observations with real line breaks and without duplicating existing lines", () => {
   assert.equal(
     appendPreservedRoutineNotes("Nota previa", ["Objetivo: fuerza", "Recordar hidratarse"]),
-    "Nota previa\\nObjetivo: fuerza\\nRecordar hidratarse",
+    "Nota previa\nObjetivo: fuerza\nRecordar hidratarse",
   );
   assert.equal(
-    appendPreservedRoutineNotes("Nota previa\\nObjetivo: fuerza", ["Objetivo: fuerza", "Recordar hidratarse"]),
-    "Nota previa\\nObjetivo: fuerza\\nRecordar hidratarse",
+    appendPreservedRoutineNotes("Nota previa\nObjetivo: fuerza", ["Objetivo: fuerza", "Recordar hidratarse"]),
+    "Nota previa\nObjetivo: fuerza\nRecordar hidratarse",
   );
   assert.equal(
-    appendPreservedRoutineNotes("Nota previa\\r\\n", ["Objetivo: fuerza", "Objetivo: fuerza"]),
-    "Nota previa\\r\\nObjetivo: fuerza",
+    appendPreservedRoutineNotes("Nota previa\r\n", ["Objetivo: fuerza", "Objetivo: fuerza"]),
+    "Nota previa\r\nObjetivo: fuerza",
   );
   assert.equal(appendPreservedRoutineNotes("", ["", "  "]), "");
 });
