@@ -6,6 +6,7 @@ import { PlanBuilder } from "@/components/routines/plan-builder";
 import { routineMentionsKey } from "@/lib/routines/mentions";
 import { TextRoutineEditor } from "@/components/routines/text-routine-editor";
 import { RoutineInterpreterPanel } from "@/components/routines/routine-interpreter-panel";
+import { appendPreservedRoutineNotes } from "@/lib/routines/routine-adapters";
 import { PlanView } from "@/components/routines/plan-view";
 import { RoutineTextPreview } from "@/components/routines/routine-text-preview";
 import { planKey, hasExercises, copyPlan } from "@/lib/routines/types";
@@ -319,10 +320,7 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
           <RoutineInterpreterPanel format="blocks" source={interpreterSource} onSourceChange={setInterpreterSource}
             disabled={publishing || status === "conflict"} onApplyText={() => undefined}
             onApplyBlocks={(plan, preservedNotes) => {
-              const additions = preservedNotes.filter(note => note.trim() && !local.content.includes(note));
-              const content = additions.length
-                ? `${local.content}${local.content && !local.content.endsWith("\\n") ? "\\n" : ""}${additions.join("\\n")}`
-                : local.content;
+              const content = appendPreservedRoutineNotes(local.content, preservedNotes);
               edit({ ...local, plan, content });
             }} />
           <PlanBuilder plan={local.plan ?? null} disabled={publishing} onChange={plan => edit({ ...local, plan })} />

@@ -26,6 +26,20 @@ export type BlockRoutineOutput = {
 
 export type RoutineIdFactory = () => string;
 
+/**
+ * Adds unclassified interpreter fragments to routine observations without
+ * changing existing line endings or duplicating already-present whole lines.
+ */
+export function appendPreservedRoutineNotes(existing: string, notes: readonly string[]): string {
+  const lineEnding = existing.includes("\r\n") ? "\r\n" : "\n";
+  const existingLines = new Set(existing.split(/\r\n|\n|\r/));
+  const additions = [...new Set(notes.map(note => note.trim()).filter(Boolean))]
+    .filter(note => !existingLines.has(note));
+  if (!additions.length) return existing;
+  const separator = existing && !/[\r\n]$/.test(existing) ? lineEnding : "";
+  return `${existing}${separator}${additions.join(lineEnding)}`;
+}
+
 /** Free-text output is intentionally lossless: coach wording and line breaks stay untouched. */
 export function toFreeTextRoutineOutput(
   ir: RoutineIntermediateRepresentation,

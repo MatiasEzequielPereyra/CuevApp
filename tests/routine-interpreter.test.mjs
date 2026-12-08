@@ -331,6 +331,7 @@ test("keeps warm-up entries separate from lettered sections in the IR", () => {
 });
 
 import {
+  appendPreservedRoutineNotes,
   toBlockRoutineOutput,
   toFreeTextRoutineOutput,
 } from "../src/lib/routines/routine-adapters.ts";
@@ -486,4 +487,21 @@ test("block adapter refuses to apply a routine with no structured exercise entri
   assert.ok(output.issues.some(issue => issue.code === "empty-entry"));
   assert.ok(output.preservedText.includes("Objetivo: mejorar movilidad"));
   assert.ok(output.preservedText.includes("Recordar hidratarse"));
+});
+
+
+test("appends preserved observations with real line breaks and without duplicating existing lines", () => {
+  assert.equal(
+    appendPreservedRoutineNotes("Nota previa", ["Objetivo: fuerza", "Recordar hidratarse"]),
+    "Nota previa\\nObjetivo: fuerza\\nRecordar hidratarse",
+  );
+  assert.equal(
+    appendPreservedRoutineNotes("Nota previa\\nObjetivo: fuerza", ["Objetivo: fuerza", "Recordar hidratarse"]),
+    "Nota previa\\nObjetivo: fuerza\\nRecordar hidratarse",
+  );
+  assert.equal(
+    appendPreservedRoutineNotes("Nota previa\\r\\n", ["Objetivo: fuerza", "Objetivo: fuerza"]),
+    "Nota previa\\r\\nObjetivo: fuerza",
+  );
+  assert.equal(appendPreservedRoutineNotes("", ["", "  "]), "");
 });
