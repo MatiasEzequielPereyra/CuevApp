@@ -475,3 +475,15 @@ test("block adapter marks missing sets or reps/duration for coach review", () =>
   assert.ok(output.issues.some(issue => issue.code === "incomplete-prescription"));
   assert.equal(output.plan.days[0].blocks[0].rounds, 1);
 });
+
+test("block adapter refuses to apply a routine with no structured exercise entries", () => {
+  const source = "Objetivo: mejorar movilidad\nRecordar hidratarse";
+  const ir = parseRoutineIntermediateRepresentation(source, catalog);
+  const output = toBlockRoutineOutput(ir, () => "unused");
+
+  assert.equal(output.plan, null);
+  assert.equal(output.needsCoachReview, true);
+  assert.ok(output.issues.some(issue => issue.code === "empty-entry"));
+  assert.ok(output.preservedText.includes("Objetivo: mejorar movilidad"));
+  assert.ok(output.preservedText.includes("Recordar hidratarse"));
+});

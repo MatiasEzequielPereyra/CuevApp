@@ -41,7 +41,7 @@
     "test:student-email-change": "node --test tests/student-email-change-route.test.mjs",
     "test:self-registration": "node --test tests/self-registration-route.test.mjs tests/self-registration-confirmation.test.mjs tests/self-registration-service.test.mjs",
     "test:fixtures": "node --experimental-strip-types tests/e2e/fixture-lifecycle.integration.mjs",
-    "test:routines:interpreter": "node --experimental-strip-types --test tests/routine-interpreter.test.mjs"
+    "test:routines:interpreter": "node --experimental-strip-types --test tests/routine-interpreter.test.mjs tests/routine-text-matches.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",

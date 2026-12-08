@@ -405,10 +405,13 @@ test("el autoguardado no mueve el control durante un clic", async ({ page }) => 
   for (const exercise of ["Sentadilla", "Press militar"]) await picker.getByRole("checkbox", { name: exercise, exact: true }).check();
   await picker.getByRole("button", { name: "Agregar 2 ejercicios", exact: true }).click();
   await expect.poll(() => Boolean(releaseSave)).toBe(true);
-  await expect(editor.getByText("Guardando…", { exact: true })).toBeVisible();
   // Keep the viewport at the top so scroll anchoring cannot compensate for
   // controls moving when the save-actions row is removed above the builder.
   await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(editor.getByText("Guardando…", { exact: true })).toBeVisible();
+  // The interpreter review now precedes the builder, so bring the control into
+  // view explicitly before measuring whether the pending save moves it.
+  await addDay.scrollIntoViewIfNeeded();
   await expect(addDay).toBeInViewport();
   const point = await addDay.boundingBox();
   expect(point).not.toBeNull();
@@ -700,4 +703,69 @@ test("UX-002 combina estado, cuota, rutina y acceso con datos reales del contrat
   await expect(studentRow(page)).toHaveCount(0);
   await page.goto(`${origin}/alumnos?cuota=pending`);
   await expect(page.getByRole("heading", { name: "No hay coincidencias con los filtros" })).toBeVisible();
+});
+
+
+test("el intérprete convierte coincidencias del catálogo en menciones en texto libre", async ({ page }) => {
+  await page.route(/\/api\/ejercicios\?offset=0$/, route => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ exercises: [
+      { id: "bbbbbbbb-bbbb-4bbb-8bbb-000000000000", name: "Sentadilla", revision: 1, active: true, description: "", video_url: null, video_path: null },
+      { id: "bbbbbbbb-bbbb-4bbb-8bbb-000000000001", name: "Plancha", revision: 1, active: true, description: "", video_url: null, video_path: null },
+    ], next: null }),
+  }));
+  await page.goto(`${origin}/rutinas?alumno=${shortId}`);
+  const editor = page.getByRole("region", { name: "Editor de rutina" });
+  await editor.getByRole("button", { name: "Texto libre" }).click();
+  const source = "Día 1\nA. Sentadilla 3x8\nB. Plancha 3x30seg";
+  const textarea = editor.getByRole("textbox", { name: "Rutina en texto libre" });
+  await textarea.fill(source);
+  await editor.getByRole("button", { name: "Interpretar", exact: true }).click();
+  await expect(editor.getByRole("heading", { name: "Revisión de la interpretación" })).toBeVisible();
+  await expect(editor.getByText("2 ejercicios reconocidos · 0 sin resolver", { exact: true })).toBeVisible();
+  await expect(editor.getByRole("button", { name: "Confirmar y aplicar" })).toBeEnabled();
+  await editor.getByRole("button", { name: "Confirmar y aplicar" }).click();
+  await expect(textarea).toHaveValue(source);
+  await expect(editor.locator(".routine-text-mention-highlight")).toHaveCount(2);
+  await expect(editor.locator(".routine-text-mention-highlight").nth(0)).toHaveText("Sentadilla");
+  await expect(editor.locator(".routine-text-mention-highlight").nth(1)).toHaveText("Plancha");
+  await expect(editor.getByText("Interpretación aplicada", { exact: true })).toBeVisible();
+  await expect(editor.getByText("Borrador guardado", { exact: true })).toBeVisible();
+  expect(routines.operations).toEqual(["draft"]);
+});
+
+test("el intérprete revisa y aplica una rutina estructurada por bloques", async ({ page }) => {
+  await page.route(/\/api\/ejercicios\?offset=0$/, route => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ exercises: [
+      { id: "bbbbbbbb-bbbb-4bbb-8bbb-000000000000", name: "Sentadilla", revision: 1, active: true, description: "", video_url: null, video_path: null },
+      { id: "bbbbbbbb-bbbb-4bbb-8bbb-000000000001", name: "Plancha", revision: 1, active: true, description: "", video_url: null, video_path: null },
+    ], next: null }),
+  }));
+  await page.goto(`${origin}/rutinas?alumno=${shortId}`);
+  const editor = page.getByRole("region", { name: "Editor de rutina" });
+  const source = editor.getByRole("textbox", { name: "Texto de la rutina para interpretar" });
+  await source.fill("Día 1\nA. Sentadilla 3x8\nB. Plancha 3x30seg");
+  await expect(source).toHaveValue("Día 1\nA. Sentadilla 3x8\nB. Plancha 3x30seg");
+  await expect(editor.locator(".routine-text-mention-count")).toHaveCount(0);
+  await expect(editor.getByRole("listbox", { name: "Ejercicios sugeridos" })).toHaveCount(0);
+  await expect(editor.getByRole("button", { name: "Interpretar", exact: true })).toBeEnabled();
+  await editor.getByRole("button", { name: "Interpretar", exact: true }).click();
+  await expect(editor.getByRole("heading", { name: "Revisión de la interpretación" })).toBeVisible();
+  await expect(editor.getByText("2 ejercicios reconocidos · 0 sin resolver", { exact: true })).toBeVisible();
+  const preview = editor.locator(".routine-interpreter-plan-preview");
+  await expect(preview).toBeVisible();
+  await expect(preview).toContainText("Día 1");
+  await expect(preview).toContainText("Sentadilla");
+  await expect(preview).toContainText("Plancha");
+  await editor.getByRole("button", { name: "Confirmar y aplicar" }).click();
+  const renderedBlocks = editor.locator(".routine-block");
+  await expect(renderedBlocks).toHaveCount(2);
+  await expect(renderedBlocks.nth(0)).toContainText("Sentadilla");
+  await expect(renderedBlocks.nth(1)).toContainText("Plancha");
+  await expect(editor.getByText("Interpretación aplicada", { exact: true })).toBeVisible();
+  await expect(editor.getByText("Borrador guardado", { exact: true })).toBeVisible();
+  expect(routines.operations).toEqual(["draft"]);
 });

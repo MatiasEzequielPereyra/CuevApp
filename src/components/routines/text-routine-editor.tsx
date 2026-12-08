@@ -132,9 +132,10 @@ function readClipboardMentions(html: string, expectedText: string): RoutineMenti
   try { return validateRoutineMentions(normalizedText, mentions); } catch { return []; }
 }
 
-export function TextRoutineEditor({ value, mentions, disabled, onChange }: {
+export function TextRoutineEditor({ value, mentions, disabled, onChange, label = "Rutina en texto libre" }: {
   value: string; mentions: RoutineMention[]; disabled: boolean;
   onChange: (value: string, mentions: RoutineMention[]) => void;
+  label?: string;
 }) {
   const textarea = useRef<HTMLTextAreaElement>(null), highlight = useRef<HTMLDivElement>(null), request = useRef(0);
   const pendingCaret = useRef<number | null>(null);
@@ -458,7 +459,7 @@ export function TextRoutineEditor({ value, mentions, disabled, onChange }: {
   }
 
   return <div className="routine-text-editor">
-    <label htmlFor="routine-free-text">Rutina en texto libre</label>
+    <label htmlFor="routine-free-text">{label}</label>
     <div className="routine-text-input">
       <div ref={highlight} className="routine-text-highlight-layer" aria-hidden="true">
         {renderMentionHighlights(value, mentions)}
