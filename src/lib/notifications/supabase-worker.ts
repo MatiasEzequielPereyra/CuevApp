@@ -41,6 +41,27 @@ export function createSupabaseNotificationWorker(
       throwIfError(error, "No se pudo cargar el evento de notificación");
       if (!notification) throw new Error("Evento de notificación inexistente");
       const reminderDays = Number(notification.reminder_days);
+      if (notification.period_id === null) {
+        const { data: row, error: contextError } = await db.rpc("cueva_first_due_reminder_context", {
+          p_notification: notificationId,
+        }).maybeSingle<Pick<NotificationSnapshotRow, "student_id" | "student_name" | "student_user_id">>();
+        throwIfError(contextError, "No se pudo consultar el destinatario de primera cuota");
+        if (!row) throw new Error("Recordatorio de primera cuota inexistente");
+        return {
+          notificationId,
+          studentId: row.student_id,
+          studentName: row.student_name,
+          studentUserId: row.student_user_id,
+          destinationEmail: null,
+          dueOn: String(notification.due_on),
+          periodMonth: `${String(notification.due_on).slice(0, 7)}-01`,
+          balanceCents: "0",
+          reminderDays: 1,
+          firstDue: true,
+          deliveryId: delivery.delivery_id,
+          deliveryLeaseToken: delivery.lease_token,
+        };
+      }
       if (membershipReminderDay(reminderDays)) {
         const { data: row, error: contextError } = await db.rpc("cueva_membership_reminder_context", {
           p_notification: notificationId,
@@ -82,8 +103,8 @@ export function createSupabaseNotificationWorker(
     },
     ...providers,
     markEmailStarted: async (delivery, context): Promise<NotificationStartResult> => {
-      const renewal = membershipReminderDay(context.reminderDays);
-      const { data, error } = await db.rpc(renewal
+      const usesCurrentRecipient = context.firstDue || membershipReminderDay(context.reminderDays);
+      const { data, error } = await db.rpc(usesCurrentRecipient
         ? "cueva_mark_membership_email_started" : "cueva_mark_notification_delivery_started_with_balance", {
         p_delivery_id: delivery.delivery_id,
         p_lease_token: delivery.lease_token,
@@ -93,7 +114,7 @@ export function createSupabaseNotificationWorker(
       return row?.started === true && typeof row.balance_cents === "string"
         && /^(0|[1-9][0-9]*)$/.test(row.balance_cents)
         ? { started: true, balanceCents: row.balance_cents,
-          ...(renewal ? { destinationEmail: row.destination_email ?? null } : {}) }
+          ...(usesCurrentRecipient ? { destinationEmail: row.destination_email ?? null } : {}) }
         : { started: false, balanceCents: null };
     },
     finalize: async (delivery: ClaimedNotificationDelivery, result: ProviderResult) => {
@@ -140,6 +161,10 @@ export function createSupabaseNotificationWorker(
       const plan = await db.rpc("cueva_prepare_membership_reminders");
       if (plan.error?.code !== "PGRST202") {
         throwIfError(plan.error, "No se pudieron preparar recordatorios de renovación");
+      }
+      const firstDuePlan = await db.rpc("cueva_prepare_first_due_reminders");
+      if (firstDuePlan.error?.code !== "PGRST202") {
+        throwIfError(firstDuePlan.error, "No se pudieron preparar recordatorios de primera cuota");
       }
       const { data, error } = await db.rpc("cueva_notifications_worker_snapshot");
       throwIfError(error, "No se pudo obtener el snapshot de períodos");

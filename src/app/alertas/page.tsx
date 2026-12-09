@@ -16,6 +16,7 @@ type AdminAlert = {
   student_name: string;
   period_month: string;
   reminder_days: ReminderDays | MembershipReminderDays;
+  first_due?: boolean;
   channel: "email" | "internal" | "push";
   attempt_count: 1 | 2 | 3 | 4 | 5;
   failed_at: string;
@@ -62,7 +63,7 @@ export default async function AdminAlertsPage() {
   const [{ data, error }, { data: settings, error: settingsError }] = await Promise.all([
     auth
       .from("cueva_notification_admin_alerts")
-      .select("id,alert_type,student_name,period_month,reminder_days,channel,attempt_count,failed_at")
+      .select("id,alert_type,student_name,period_month,reminder_days,channel,attempt_count,failed_at,first_due")
       .order("failed_at", { ascending: false })
       .limit(100),
     auth.from("cueva_notification_settings").select("send_time").eq("singleton", true).maybeSingle(),
@@ -121,7 +122,7 @@ export default async function AdminAlertsPage() {
               </div>
               <div className={styles.details}>
                 <span><strong>Período</strong>{periodLabel(alert.period_month)}</span>
-                <span><strong>Recordatorio</strong>{reminderLabels[alert.reminder_days]}</span>
+                <span><strong>Recordatorio</strong>{alert.first_due ? "Primera cuota · 1 día antes" : reminderLabels[alert.reminder_days]}</span>
                 <span><strong>Canal</strong>{channelLabels[alert.channel]}</span>
                 <span><strong>Intentos</strong>{alert.attempt_count} de 5</span>
               </div>

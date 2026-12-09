@@ -169,7 +169,7 @@ function buildPushPayload(context: NotificationDeliveryContext): Buffer {
     periodMonth: context.periodMonth,
     balanceCents: context.balanceCents,
     studentActive: true,
-  }, context.reminderDays);
+  }, context.reminderDays, context.firstDue);
   return Buffer.from(JSON.stringify({
     title: content.title,
     body: content.body,
@@ -261,7 +261,7 @@ export function createWebPushProvider(
           }
           const started = firstRpcRow<PushStartRow>(startedResponse.data);
           if (!started?.started) {
-            return { status: membershipReminderDay(context.reminderDays) ? "pending" : "cancelled",
+            return { status: context.firstDue || membershipReminderDay(context.reminderDays) ? "pending" : "cancelled",
               attemptNumber: Number(claim.attempt_number ?? 0) };
           }
           if (typeof started.balance_cents !== "string" || !/^(0|[1-9][0-9]*)$/.test(started.balance_cents)) {

@@ -122,8 +122,15 @@ export function membershipReminderDay(value: number): value is MembershipReminde
   return value === 3 || value === 0 || value === -1;
 }
 
-export function formatReminderContent(period: NotificationPeriod, reminderDays?: number) {
+export function formatReminderContent(period: NotificationPeriod, reminderDays?: number, firstDue = false) {
   parseIsoDate(period.dueOn);
+  if (firstDue) {
+    const dueDate = new Intl.DateTimeFormat("es-AR", {
+      dateStyle: "long", timeZone: "UTC",
+    }).format(new Date(`${period.dueOn}T12:00:00.000Z`));
+    const title = "Tu primera cuota vence mañana";
+    return { title, subject: title, body: `La fecha límite de tu primera cuota es el ${dueDate}. Consultá Mi Membresía en CUEVA.` };
+  }
   parseIsoDate(period.periodMonth);
   const balanceCents = parseBalanceCents(period.balanceCents);
   if (reminderDays !== undefined && membershipReminderDay(reminderDays)) {
