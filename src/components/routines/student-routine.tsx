@@ -5,6 +5,7 @@ import { uuid, type Note, type Publication, type Template } from "@/lib/routines
 import { NoteEditor } from "@/components/routines/note-editor";
 import { RoutineShell } from "@/components/routines/routine-shell";
 import { readRoutineStates } from "@/lib/routines/active";
+import { RetryRoutineLoad } from "@/components/routines/routine-removal";
 export async function StudentRoutine({ id }: { id: string }) {
   const client = await studentAdmin();
   if (!client || !uuid.test(id)) return <main className="shell"><h1>Acceso restringido</h1><Link href="/cuenta">Mi cuenta</Link></main>;
@@ -59,7 +60,7 @@ export async function StudentRoutine({ id }: { id: string }) {
         </nav>
       </header>
       {inconsistent || (active.supported && active.error) || student.error || draft.error || publication.error || templates.error || draftText.error || publicationText.error || templateTexts.error || exerciseModes.error
-        ? <p role="alert">No pudimos cargar la rutina. Reintentá.</p>
+        ? <div className="billing-actions"><p role="alert">No pudimos cargar la rutina.</p><RetryRoutineLoad/></div>
         : !student.data ? <p>No se encontró la ficha.</p>
           : <NoteEditor key={id} id={id} initial={draftInitial as Note} publication={publicationInitial as Publication | null}
             templates={templateInitial as Template[]} {...(state ? { studentName } : {})}

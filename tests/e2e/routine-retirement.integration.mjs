@@ -14,8 +14,8 @@ export async function verifyRoutineRetirement({ db, origin, page, pupil, admin, 
   const openDelete = target => target.getByRole("button", { name: "Eliminar rutina", exact: true });
   const editor = target => target.getByRole("region", { name: "Editor de rutina" });
   const textarea = target => editor(target).getByRole("textbox", { name: "Rutina en texto libre" });
-  const showConfirmation = async (target, name) => {
-    const trigger = openDelete(target);
+  const showConfirmation = async (target, name, row = target) => {
+    const trigger = openDelete(row);
     await trigger.focus();
     await trigger.press("Enter");
     const dialog = target.getByRole("dialog", { name: `Eliminar rutina de ${name}` });
@@ -79,6 +79,14 @@ export async function verifyRoutineRetirement({ db, origin, page, pupil, admin, 
   await page.keyboard.insertText(" Borrador aún sin publicar");
   await expect(editor(page).getByText("Borrador guardado", { exact: true })).toBeVisible();
   await expect(editor(page).getByText("Cambios sin publicar.", { exact: false })).toBeVisible();
+  await page.getByRole("link", { name: "Volver a Rutinas" }).click();
+  await expect(openDelete(publishedRow)).toBeVisible();
+  await capture(page, "eliminar-listado-rutinas-movil");
+  dialog = await showConfirmation(page, "Mention Local", publishedRow);
+  await dialog.getByRole("button", { name: "Cancelar" }).click();
+  await expect(openDelete(publishedRow)).toBeFocused();
+  await page.reload();
+  await expect(openDelete(publishedRow)).toBeVisible();
 
   // An uncommitted autosave is held in another tab until the deletion commits.
   const stale = await page.context().newPage();
@@ -122,7 +130,7 @@ export async function verifyRoutineRetirement({ db, origin, page, pupil, admin, 
     assert.equal(forbidden.error?.code, "42501");
 
     await page.bringToFront();
-    dialog = await showConfirmation(page, "Mention Local");
+    dialog = await showConfirmation(page, "Mention Local", publishedRow);
     await expect(dialog).toContainText("dejará de estar disponible en Mi rutina");
     await capture(page, "eliminar-movil-oscuro");
     let deleteRequests = 0;
@@ -133,7 +141,10 @@ export async function verifyRoutineRetirement({ db, origin, page, pupil, admin, 
       await route.fulfill({ response });
     });
     await openDelete(dialog).click({ clickCount: 2 });
-    await expect(editor(page).getByText("Rutina eliminada.", { exact: false })).toBeVisible();
+    await expect(publishedRow.getByRole("link", { name: "Crear rutina" })).toBeVisible();
+    await expect(openDelete(publishedRow)).toHaveCount(0);
+    await page.reload();
+    await expect(publishedRow).toContainText("Sin rutina");
     assert.equal(deleteRequests, 1);
     await page.unroute(path);
 

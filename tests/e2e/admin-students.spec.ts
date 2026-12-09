@@ -40,6 +40,7 @@ test.beforeEach(async ({ context }) => {
   fixture.events.length = 0;
   fixture.setLoadError(false);
   fixture.setSaveError(false);
+  fixture.setRoutineStateError(false);
   fixture.rows.set(longId, { id: longId, first_name: firstName, last_name: lastName, email: longEmail, joined_on: "2026-01-12", dni: null, active: true });
   fixture.rows.set(shortId, { id: shortId, first_name: "Bruno", last_name: "Prueba", email: "bruno@example.test", joined_on: "2026-02-13", dni: "81234567", active: false });
   await signIn(context, origin);
@@ -445,6 +446,19 @@ test("aplicar una plantilla confirma antes de reemplazar un borrador solo de tex
   });
   await editor.getByRole("button", { name: "Copiar al borrador" }).click();
   await expect(textarea).toHaveValue("Rutina personalizada que no debe perderse");
+});
+
+test("el listado de rutinas permite reintentar la carga del estado", async ({ page }) => {
+  fixture.draftStudentIds.add(longId);
+  fixture.setRoutineStateError(true);
+  await page.goto(`${origin}/rutinas`);
+  const stateError = page.getByRole("region", { name: "Alumnos" }).getByRole("alert");
+  await expect(stateError).toHaveText("No pudimos cargar el estado de las rutinas.");
+  await expect(page.getByRole("button", { name: "Eliminar rutina", exact: true })).toHaveCount(0);
+  fixture.setRoutineStateError(false);
+  await page.getByRole("button", { name: "Reintentar", exact: true }).click();
+  await expect(stateError).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Eliminar rutina", exact: true })).toBeVisible();
 });
 
 test("reintentar un guardado cuya respuesta se perdió reutiliza la misma operación", async ({ page }) => {
