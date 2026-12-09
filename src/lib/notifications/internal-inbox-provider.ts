@@ -21,7 +21,7 @@ export function buildInternalInboxPayload(
     periodMonth: context.periodMonth,
     balanceCents: context.balanceCents,
     studentActive: true,
-  }, context.reminderDays);
+  }, context.reminderDays, context.firstDue);
   return {
     delivery_id: deliveryId,
     notification_id: context.notificationId,

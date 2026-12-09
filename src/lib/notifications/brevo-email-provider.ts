@@ -39,7 +39,7 @@ export function buildBrevoEmailPayload(
     periodMonth: context.periodMonth,
     balanceCents: context.balanceCents,
     studentActive: true,
-  }, context.reminderDays);
+  }, context.reminderDays, context.firstDue);
   return {
     sender,
     to: [{ email: context.destinationEmail.trim() }],

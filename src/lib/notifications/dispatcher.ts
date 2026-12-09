@@ -23,6 +23,7 @@ export type NotificationDeliveryContext = {
   dueOn: string;
   balanceCents: string;
   reminderDays: ReminderDays | MembershipReminderDays;
+  firstDue?: boolean;
   /** Internal lease identity for provider-side, per-target idempotency. */
   deliveryId?: string;
   deliveryLeaseToken?: string;
