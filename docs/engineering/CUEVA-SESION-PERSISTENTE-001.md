@@ -78,8 +78,6 @@ formulario y el servidor y carecen del gestor de contraseñas del teléfono.
 El permiso para guardar, sugerir o rellenar corresponde al dispositivo.
 [Documentación de Password AutoFill de Apple](https://developer.apple.com/documentation/security/enabling-password-autofill-on-an-html-input-element)
 
-La reversión consiste en restaurar el código anterior. Las cookies existentes
-conservan sus atributos hasta la próxima escritura. La versión anterior volverá
-a aplicar la duración del SDK al renovar, incluso a una sesión iniciada con la
-casilla desmarcada. La reversión no requiere cambios de datos ni de configuración
-de Auth.
+Revertir este incremento restaura el formulario de #99, la casilla desmarcada y
+el alcance global del botón de cierre. Las cookies ya emitidas conservan su
+preferencia. La reversión solo requiere código de aplicación.

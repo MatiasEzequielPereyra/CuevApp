@@ -185,13 +185,34 @@ test("envío nativo único con el valor por defecto y aviso de credenciales inv�
   await page.goto("/ingresar");
   await fill(page);
   const submit = page.getByRole("button", { name: "Ingresar", exact: true });
-  const pending = submit.click();
   try {
-    await expect(page.getByRole("button", { name: "Ingresando…" })).toBeDisabled();
-    await expect(page.getByRole("status")).toHaveText("Estamos procesando tu ingreso.");
-    await page.locator("form").evaluate(form => { if (form instanceof HTMLFormElement) { form.requestSubmit(); form.requestSubmit(); } });
+    // Observe the actual pending DOM before releasing the document POST.
+    // Starting a new locator action mid-navigation waits for the next document.
+    const pending = await page.evaluate(async () => {
+      const form = document.querySelector("form")!;
+      const button = form.querySelector("button[type=submit]") as HTMLButtonElement;
+      const status = form.querySelector('[role="status"]')!;
+      const pendingState = new Promise<{ disabled: boolean; status: string }>(resolve => {
+        const observer = new MutationObserver(() => {
+          if (!button.disabled || !status.textContent) return;
+          observer.disconnect();
+          clearTimeout(timeout);
+          form.requestSubmit();
+          form.requestSubmit();
+          resolve({ disabled: button.disabled, status: status.textContent });
+        });
+        const timeout = setTimeout(() => {
+          observer.disconnect();
+          resolve({ disabled: button.disabled, status: status.textContent ?? "" });
+        }, 4000);
+        observer.observe(form, { subtree: true, attributes: true, childList: true, characterData: true });
+      });
+      form.requestSubmit(button);
+      return pendingState;
+    });
+    expect(pending).toEqual({ disabled: true, status: "Estamos procesando tu ingreso." });
   } finally { release(); }
-  await pending;
+  await expect(page).toHaveURL(/\/ingresar\?estado=credenciales$/);
   const feedback = page.locator("form").getByRole("alert");
   await expect(feedback).toContainText("Revisá tu correo y contraseña");
   await expect(feedback).toBeFocused();
@@ -200,7 +221,6 @@ test("envío nativo único con el valor por defecto y aviso de credenciales inv�
   expect(calls).toBe(1);
   expect(await page.evaluate(() => ({ local: Object.keys(localStorage), session: Object.keys(sessionStorage) }))).toEqual({ local: [], session: [] });
   expect(await page.context().cookies()).toEqual([]);
-  await expect(page).toHaveURL(/\/ingresar\?estado=credenciales$/);
 });
 
 test("error del proveedor conserva la elección temporal y permite reintentar", async ({ page }) => {
