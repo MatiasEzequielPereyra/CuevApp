@@ -2,14 +2,14 @@ import { inviteStudent } from "@/lib/student-invitation/server";
 import { cookies } from "next/headers";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type AuthError } from "@supabase/supabase-js";
 import { clearProductSession, emailChangeCookie, emailChangeMaxAge, localFetch, pendingUserClient, productConfig, serviceClient, signEmailChange, userClient } from "@/lib/product-auth/server";
 import { hasSessionCookie } from "@/lib/product-auth/session-cookies";
 
 export const dynamic = "force-dynamic";
 const fail = (status: number) => new Response("No se pudo completar la solicitud", { status, headers: { "Cache-Control": "no-store" } });
 const uuid = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value);
-const authUnavailable = (error: { status?: number; name?: string }) =>
+const authUnavailable = (error: AuthError) =>
   error.name === "AuthRetryableFetchError" || error.status === 0 || error.status === 429 || (error.status ?? 0) >= 500;
 
 export async function POST(req: Request, { params }: { params: Promise<{operation: string}> }) {
