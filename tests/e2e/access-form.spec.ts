@@ -110,7 +110,7 @@ test("formulario activo: identidad, temas, teclado y accesibilidad", async ({ pa
   await expect(page.getByLabel("Contraseña", { exact: true })).toHaveAttribute("autocomplete", "current-password");
   await expect(page.getByLabel("Contraseña", { exact: true })).toHaveAttribute("type", "password");
   const remember = page.getByRole("checkbox", { name: "Mantener sesión iniciada" });
-  await expect(remember).not.toBeChecked();
+  await expect(remember).toBeChecked();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Saltar al contenido" })).toBeFocused();
   await page.keyboard.press("Enter");
@@ -131,7 +131,7 @@ test("formulario activo: identidad, temas, teclado y accesibilidad", async ({ pa
   await page.keyboard.press("Tab");
   await expect(remember).toBeFocused();
   await page.keyboard.press("Space");
-  await expect(remember).toBeChecked();
+  await expect(remember).not.toBeChecked();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Ingresar", exact: true })).toBeFocused();
 });
@@ -165,75 +165,60 @@ test("Preview mantiene el formulario cerrado incluso con configuración", async 
   }
 });
 
-test("un solo POST, estado pendiente y error genérico sin guardar contraseña", async ({ page }) => {
+test("envío nativo único con el valor por defecto y aviso de credenciales inválidas", async ({ page }) => {
   let calls = 0;
   let release!: () => void;
-  const gate = new Promise<void>(resolve => { release = resolve; });
+  const waiting = new Promise<void>(resolve => { release = resolve; });
   await page.route("**/api/acceso/ingresar", async route => {
     calls++;
-    expect(route.request().method()).toBe("POST");
-    expect(route.request().url()).not.toContain("?");
-    expect(route.request().postData()).toContain('name="email"');
-    expect(route.request().postData()).toContain('name="password"');
-    expect(route.request().postData()).toContain('name="remember"\r\n\r\n1');
-    await gate;
-    await route.fulfill({ status: 401, body: "INTERNAL_ACCOUNT_DETAIL" });
+    const request = route.request();
+    expect(request.isNavigationRequest()).toBe(true);
+    expect(request.method()).toBe("POST");
+    expect(new URL(request.url()).search).toBe("");
+    const submitted = new URLSearchParams(request.postData()!);
+    expect(submitted.get("email")).toBe("persona@example.test");
+    expect(submitted.has("password")).toBe(true);
+    expect(submitted.get("remember")).toBe("1");
+    await waiting;
+    await route.fulfill({ status: 303, headers: { location: "/ingresar?estado=credenciales" } });
   });
   await page.goto("/ingresar");
   await fill(page);
-  await page.getByRole("checkbox", { name: "Mantener sesión iniciada" }).check();
-  await page.getByRole("button", { name: "Ingresar", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Ingresando…" })).toBeDisabled();
-  await expect(page.getByRole("status")).toHaveText("Estamos procesando tu ingreso.");
-  await page.locator("form").evaluate(form => { if (form instanceof HTMLFormElement) { form.requestSubmit(); form.requestSubmit(); } });
-  release();
-  await expect(page.locator("form").getByRole("alert")).toContainText("Revisá tu correo y contraseña");
-  await expect(page.locator("form").getByRole("alert")).toBeFocused();
+  const submit = page.getByRole("button", { name: "Ingresar", exact: true });
+  const pending = submit.click();
+  try {
+    await expect(page.getByRole("button", { name: "Ingresando…" })).toBeDisabled();
+    await expect(page.getByRole("status")).toHaveText("Estamos procesando tu ingreso.");
+    await page.locator("form").evaluate(form => { if (form instanceof HTMLFormElement) { form.requestSubmit(); form.requestSubmit(); } });
+  } finally { release(); }
+  await pending;
+  const feedback = page.locator("form").getByRole("alert");
+  await expect(feedback).toContainText("Revisá tu correo y contraseña");
+  await expect(feedback).toBeFocused();
   await expect(page.getByLabel("Contraseña", { exact: true })).toHaveValue("");
-  await expect(page.getByText("INTERNAL_ACCOUNT_DETAIL")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Ingresar", exact: true })).toBeEnabled();
+  await expect(submit).toBeEnabled();
   expect(calls).toBe(1);
   expect(await page.evaluate(() => ({ local: Object.keys(localStorage), session: Object.keys(sessionStorage) }))).toEqual({ local: [], session: [] });
   expect(await page.context().cookies()).toEqual([]);
-  await expect(page).toHaveURL(/\/ingresar$/);
+  await expect(page).toHaveURL(/\/ingresar\?estado=credenciales$/);
 });
 
-for (const failure of [403, 404, 429, 503, "network"] as const) {
-  test(`fallo ${failure} permite reintentar sin exponer respuesta`, async ({ page }) => {
-    await page.route("**/api/acceso/ingresar", route => failure === "network" ? route.abort() : route.fulfill({ status: failure, body: "INTERNAL_DETAIL" }));
-    await page.goto("/ingresar");
-    await fill(page);
-    await page.getByRole("button", { name: "Ingresar", exact: true }).click();
-    await expect(page.locator("form").getByRole("alert")).toContainText(failure === "network" ? "Revisá tu conexión" : "Intentá de nuevo más tarde");
-    await expect(page.getByLabel("Contraseña", { exact: true })).toHaveValue("");
-    await expect(page.getByRole("button", { name: "Ingresar", exact: true })).toBeEnabled();
-    await expect(page.getByText("INTERNAL_DETAIL")).toHaveCount(0);
+test("error del proveedor conserva la elección temporal y permite reintentar", async ({ page }) => {
+  await page.route("**/api/acceso/ingresar", route => {
+    expect(route.request().isNavigationRequest()).toBe(true);
+    expect(new URLSearchParams(route.request().postData()!).has("remember")).toBe(false);
+    return route.fulfill({ status: 303, headers: { location: "/ingresar?estado=no-disponible&sesion=temporal" } });
   });
-}
-
-test("una respuesta 200 sin redirección no simula ingreso correcto", async ({ page }) => {
-  await page.route("**/api/acceso/ingresar", route => route.fulfill({ status: 200, body: "ok" }));
   await page.goto("/ingresar");
   await fill(page);
-  await page.getByRole("button", { name: "Ingresar", exact: true }).click();
-  await expect(page.locator("form").getByRole("alert")).toContainText("El acceso no está disponible");
-  await expect(page).toHaveURL(/\/ingresar$/);
-});
-
-test("un tiempo de espera agotado permite reintentar", async ({ page }) => {
-  await page.clock.install();
-  let release!: () => void;
-  const gate = new Promise<void>(resolve => { release = resolve; });
-  await page.route("**/api/acceso/ingresar", async route => { await gate; await route.abort().catch(() => {}); });
-  await page.goto("/ingresar");
-  await fill(page);
-  await page.getByRole("button", { name: "Ingresar", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Ingresando…" })).toBeDisabled();
-  await page.clock.runFor(20_100);
-  await expect(page.locator("form").getByRole("alert")).toContainText("No pudimos confirmar el ingreso");
+  const retention = page.getByRole("checkbox", { name: "Mantener sesión iniciada" });
+  await retention.uncheck();
+  const submit = page.getByRole("button", { name: "Ingresar", exact: true });
+  await submit.click();
+  await expect(page.locator("form").getByRole("alert")).toContainText("Intentá de nuevo más tarde");
+  await expect(retention).not.toBeChecked();
+  await expect(submit).toBeEnabled();
   await expect(page.getByLabel("Contraseña", { exact: true })).toHaveValue("");
-  await expect(page.getByRole("button", { name: "Ingresar", exact: true })).toBeEnabled();
-  release();
 });
 
 test("una redirección de ingreso sin sesión vuelve al formulario y permite reintentar", async ({ page }) => {
@@ -242,8 +227,8 @@ test("una redirección de ingreso sin sesión vuelve al formulario y permite rei
   await fill(page);
   const submit = page.getByRole("button", { name: "Ingresar", exact: true });
   await submit.click();
-  await expect(page.locator("form").getByRole("alert")).toContainText("El acceso no está disponible en este momento.");
   await expect(page).toHaveURL(/\/ingresar$/);
+  await expect(page.getByLabel("Contraseña", { exact: true })).toHaveValue("");
   await expect(submit).toBeEnabled();
   await expect(page.getByLabel("Contraseña", { exact: true })).toHaveValue("");
   const response = await page.request.get("/cuenta", { maxRedirects: 0 });
