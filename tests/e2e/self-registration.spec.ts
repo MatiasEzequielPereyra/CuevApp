@@ -28,13 +28,14 @@ function load(path: string) {
       SignInForm: () => React.createElement("form", null, "Ingreso con correo"),
     };
     if (id === "@/lib/product-auth/server") return { productConfig: config };
+    if (id === "@/lib/product-auth/session-cookies") return { hasSessionCookie: () => false };
     if (id === "@/components/access/access.module.css") return { default: css };
     return localRequire(id);
   }, exported);
   return exported;
 }
 const login = load("src/app/ingresar/page.tsx") as {
-  default: () => Promise<React.ReactElement>;
+  default: (args: { searchParams: Promise<Record<string, string>> }) => Promise<React.ReactElement>;
 };
 const register = load("src/app/registrarse/page.tsx") as {
   default: (args?: { searchParams?: Promise<{ estado?: string }> }) => Promise<React.ReactElement>;
@@ -45,7 +46,7 @@ test("Ingresar ofrece Registrarse cuando el registro está habilitado", async ({
   try {
     process.env.VERCEL_ENV = "production";
     enabled = true;
-    await page.setContent(renderToStaticMarkup(await login.default()));
+    await page.setContent(renderToStaticMarkup(await login.default({ searchParams: Promise.resolve({}) })));
     const link = page.getByRole("link", { name: "Registrarse" });
     await expect(link).toHaveAttribute("href", "/registrarse");
     await expect(page.getByRole("heading", { name: "Ingresá a tu cuenta" })).toBeVisible();
@@ -80,7 +81,7 @@ test("registro deshabilitado no ofrece envío público", async ({ page }) => {
   try {
     process.env.VERCEL_ENV = "production";
     enabled = false;
-    await page.setContent(renderToStaticMarkup(await login.default()));
+    await page.setContent(renderToStaticMarkup(await login.default({ searchParams: Promise.resolve({}) })));
     await expect(page.getByRole("link", { name: "Registrarse" })).toHaveCount(0);
     await page.setContent(renderToStaticMarkup(await register.default({ searchParams: Promise.resolve({}) })));
     await expect(page.locator('form[action="/api/acceso/registrarse"]')).toHaveCount(0);
