@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   description: "Ingresá a tu cuenta de CUEVA con tu correo y contraseña.",
 };
 
-export default async function SignInPage() {
+export default async function SignInPage({ searchParams }: { searchParams: Promise<{ estado?: string | string[]; sesion?: string | string[] }> }) {
   const cfg = productConfig();
   const enabled = process.env.VERCEL_ENV === "production" && !!cfg;
   if (enabled && hasSessionCookie((await cookies()).getAll(), cfg.url)) {
@@ -27,6 +27,10 @@ export default async function SignInPage() {
       if (!profile.error && (profile.data?.role === "admin" || profile.data?.role === "alumno")) redirect("/cuenta");
     }
   }
+  const { estado, sesion } = await searchParams;
+  const error = estado === "credenciales" ? "No pudimos ingresar con esos datos. Revisá tu correo y contraseña e intentá de nuevo."
+    : estado === "no-disponible" ? "El acceso no está disponible en este momento. Intentá de nuevo más tarde o contactá al gimnasio."
+    : estado === "cierre-local" ? "Cerraste sesión en este dispositivo. La revocación en el servidor quedó sin confirmar." : "";
   const canRegister = enabled && cfg?.selfRegistrationEnabled;
   return (
     <div className={styles.page}>
@@ -47,7 +51,7 @@ export default async function SignInPage() {
           <p className={styles.kicker}>CUEVA / TU CUENTA</p>
           <h2 id="access-title">Ingresá a tu cuenta</h2>
           <p className={styles.subtitle}>Usá tu correo y tu contraseña para continuar.</p>
-          <SignInForm enabled={enabled} />
+          <SignInForm enabled={enabled} remember={sesion !== "temporal"} error={error} />
           <div className={styles.help}>
             {enabled && !cfg?.ownerOnly
               ? <Link href="/recuperar-contrasena">¿Olvidaste tu contraseña?</Link>

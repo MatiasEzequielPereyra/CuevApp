@@ -1,17 +1,32 @@
 import { inviteStudent } from "@/lib/student-invitation/server";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type AuthError } from "@supabase/supabase-js";
 import { clearProductSession, emailChangeCookie, emailChangeMaxAge, localFetch, pendingUserClient, productConfig, serviceClient, signEmailChange, userClient } from "@/lib/product-auth/server";
 
 export const dynamic = "force-dynamic";
 const fail = (status: number) => new Response("No se pudo completar la solicitud", { status, headers: { "Cache-Control": "no-store" } });
 const uuid = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value);
+const authUnavailable = (error: AuthError) =>
+  error.name === "AuthRetryableFetchError" || error.status === 0 || error.status === 429 || (error.status ?? 0) >= 500;
 
 export async function POST(req: Request, { params }: { params: Promise<{operation: string}> }) {
   const cfg = productConfig();
   if (!cfg) return fail(404);
   if (req.headers.get("origin") !== cfg.origin) return fail(403);
+  const { operation } = await params;
+  if (operation === "sesion") {
+    const status = (code: number) => new Response(null, { status: code, headers: { "Cache-Control": "private, no-store" } });
+    try {
+      const auth = await userClient();
+      const { data: { user }, error } = await auth.auth.getUser();
+      if (error) return status(authUnavailable(error) ? 503 : 401);
+      if (!user) return status(401);
+      const profile = await auth.from("cueva_profiles").select("role").eq("user_id", user.id).maybeSingle();
+      if (profile.error) return status(503);
+      return status(profile.data?.role === "admin" || profile.data?.role === "alumno" ? 204 : 403);
+    } catch { return status(503); }
+  }
   const contentType = req.headers.get("content-type") ?? "";
   if (!/^(application\/x-www-form-urlencoded|multipart\/form-data)(?:\s*;|\s*$)/i.test(contentType)) return fail(415);
   const declared = req.headers.get("content-length");
@@ -26,7 +41,6 @@ export async function POST(req: Request, { params }: { params: Promise<{operatio
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   let form: FormData;
   try { form = await new Request(req.url, { method: "POST", headers: { "content-type": contentType }, body: bytes }).formData(); } catch { return fail(400); }
-  const { operation } = await params;
   if (operation === "owner-invitacion") {
     if (!cfg.ownerTest || !cfg.expectedOwner) return fail(404);
     const accessToken = String(form.get("access_token") ?? ""), refreshToken = String(form.get("refresh_token") ?? "");
@@ -131,19 +145,30 @@ export async function POST(req: Request, { params }: { params: Promise<{operatio
   }
   const redirect = (path: string) => NextResponse.redirect(new URL(path, cfg.origin), { status: 303, headers: { "Cache-Control": "no-store" } });
   if (operation === "ingresar") {
-    const pending = await pendingUserClient();
-    const { data, error } = await pending.auth.auth.signInWithPassword({ email: String(form.get("email") ?? ""), password: String(form.get("password") ?? "") });
-    if (error || !data.session) return fail(401);
-    pending.commit(form.get("remember") === "1" ? "remembered" : "session");
-    return redirect("/cuenta");
+    const remembered = form.get("remember") === "1";
+    const document = req.headers.get("sec-fetch-mode") === "navigate" || /\btext\/html\b/i.test(req.headers.get("accept") ?? "");
+    const rejected = (unavailable: boolean) => document
+      ? redirect(`/ingresar?estado=${unavailable ? "no-disponible" : "credenciales"}${remembered ? "" : "&sesion=temporal"}`)
+      : fail(unavailable ? 503 : 401);
+    try {
+      const pending = await pendingUserClient();
+      const { data, error } = await pending.auth.auth.signInWithPassword({ email: String(form.get("email") ?? ""), password: String(form.get("password") ?? "") });
+      if (error || !data.session) return rejected(!!error && authUnavailable(error));
+      pending.commit(remembered ? "remembered" : "session");
+      return redirect("/cuenta");
+    } catch { return rejected(true); }
+  }
+  if (operation === "salir") {
+    let confirmed = false;
+    try {
+      const auth = await userClient();
+      const { error } = await auth.auth.signOut({ scope: "local" });
+      confirmed = !error;
+    } catch { /* Clear this device even if Auth cannot confirm the revocation. */ }
+    await clearProductSession(cfg);
+    return redirect(confirmed ? "/ingresar" : "/ingresar?estado=cierre-local");
   }
   const auth = await userClient();
-  if (operation === "salir") {
-    const { error } = await auth.auth.signOut();
-    if (error) return fail(503);
-    await clearProductSession(cfg);
-    return redirect("/ingresar");
-  }
   if (operation === "cambiar-correo") {
     const email = String(form.get("email") ?? "").trim().toLowerCase();
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(400);

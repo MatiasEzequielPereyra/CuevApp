@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { SessionRefresh } from "@/components/access/session-refresh";
 import { BrandMark } from "@/components/brand/brand-mark";
 import { StudentAccountMenu } from "./student-account-menu";
 import { StudentIcon, type StudentIconName } from "./student-icon";
@@ -26,6 +27,7 @@ export function StudentPageHeading({ title, children }: { title: string; childre
 export function StudentShell({ children, active = "cuenta" }: { children: ReactNode; active?: StudentSection }) {
   return (
     <div className="dashboard student-dashboard">
+      <SessionRefresh />
       <a className="skip-link" href="#contenido">Saltar al contenido</a>
       <header className="student-topbar">
         <div className="student-topbar-inner">
