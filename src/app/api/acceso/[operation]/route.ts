@@ -1,10 +1,8 @@
 import { inviteStudent } from "@/lib/student-invitation/server";
-import { cookies } from "next/headers";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createClient, type AuthError } from "@supabase/supabase-js";
 import { clearProductSession, emailChangeCookie, emailChangeMaxAge, localFetch, pendingUserClient, productConfig, serviceClient, signEmailChange, userClient } from "@/lib/product-auth/server";
-import { hasSessionCookie } from "@/lib/product-auth/session-cookies";
 
 export const dynamic = "force-dynamic";
 const fail = (status: number) => new Response("No se pudo completar la solicitud", { status, headers: { "Cache-Control": "no-store" } });
@@ -19,7 +17,6 @@ export async function POST(req: Request, { params }: { params: Promise<{operatio
   const { operation } = await params;
   if (operation === "sesion") {
     const status = (code: number) => new Response(null, { status: code, headers: { "Cache-Control": "private, no-store" } });
-    if (!hasSessionCookie((await cookies()).getAll(), cfg.url)) return status(401);
     try {
       const auth = await userClient();
       const { data: { user }, error } = await auth.auth.getUser();
