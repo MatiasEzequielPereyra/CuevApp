@@ -12,6 +12,18 @@ import type { RoutineMention } from "@/lib/routines/mentions";
 import { findRoutineTextMatches, buildRoutineTextMentions, type RoutineTextMatch } from "@/lib/routines/routine-text-matches";
 import type { Exercise, PlanV2 } from "@/lib/routines/types";
 
+
+type SpeechRecognitionLike = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: { results: ArrayLike<{ 0: { transcript: string } }> }) => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+
 type Format = "text" | "blocks";
 type Props = {
   format: Format;
@@ -151,7 +163,71 @@ export function RoutineInterpreterPanel({
   const [error, setError] = useState("");
   const [reviewState, setReview] = useState<Review | null>(null);
   const [appliedKey, setAppliedKey] = useState<string | null>(null);
+
   const request = useRef(0);
+  const recognition = useRef<SpeechRecognitionLike | null>(null);
+  const dictationBase = useRef("");
+  const [dictating, setDictating] = useState(false);
+  const [voiceError, setVoiceError] = useState("");
+
+  useEffect(() => () => {
+    recognition.current?.stop();
+    recognition.current = null;
+  }, []);
+
+  function startDictation() {
+    if (disabled || loading || dictating || !onSourceChange) return;
+    const speechWindow = window as Window & {
+      SpeechRecognition?: new () => SpeechRecognitionLike;
+      webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+    };
+    const SpeechRecognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setVoiceError("Este navegador no permite dictado por voz. Probá con Chrome o Edge actualizado.");
+      return;
+    }
+    setVoiceError("");
+    setError("");
+    setReview(null);
+    setAppliedKey(null);
+    dictationBase.current = source.trim() ? source.trimEnd() + "\n" : "";
+    const instance = new SpeechRecognition();
+    instance.lang = "es-AR";
+    instance.continuous = true;
+    instance.interimResults = true;
+    instance.onresult = event => {
+      const transcript = Array.from(event.results).map(result => result[0].transcript).join("").trim();
+      if (transcript) onSourceChange(dictationBase.current + transcript);
+    };
+    instance.onerror = event => {
+      setVoiceError(event.error === "not-allowed"
+        ? "No se concedió permiso para usar el micrófono. Habilitalo en el navegador."
+        : event.error === "no-speech"
+          ? "No se detectó voz. Volvé a iniciar el dictado e intentá hablar más cerca del micrófono."
+          : "No pudimos completar el dictado. Podés volver a intentarlo.");
+      setDictating(false);
+      recognition.current = null;
+    };
+    instance.onend = () => {
+      setDictating(false);
+      recognition.current = null;
+    };
+    recognition.current = instance;
+    try {
+      instance.start();
+      setDictating(true);
+    } catch {
+      recognition.current = null;
+      setDictating(false);
+      setVoiceError("No pudimos iniciar el micrófono. Comprobá los permisos del navegador.");
+    }
+  }
+
+  function stopDictation() {
+    recognition.current?.stop();
+    setDictating(false);
+  }
+
 
   useEffect(() => {
     request.current += 1;
@@ -283,7 +359,7 @@ export function RoutineInterpreterPanel({
         rows={12}
         maxLength={40000}
         value={source}
-        disabled={disabled || loading}
+        disabled={disabled || loading || dictating}
         onInput={event => {
           const nextSource = event.currentTarget.value;
           onSourceChange?.(nextSource);
@@ -294,8 +370,17 @@ export function RoutineInterpreterPanel({
         placeholder={"Escribí o pegá la rutina por bloques…\n\nDía 1\nA. Sentadilla 3x8\nB. Plancha 3x30seg"}
       />
     </div>}
+    <div className="routine-voice-input">
+      <div className="routine-actions">
+        <button type="button" disabled={disabled || loading || dictating} onClick={startDictation}>🎙️ Dictar rutina</button>
+        {dictating && <button type="button" onClick={stopDictation}>Detener dictado</button>}
+        {dictating && <span role="status">Escuchando… Hablá con claridad; podés detenerte cuando termines.</span>}
+      </div>
+      {voiceError && <p role="alert">{voiceError}</p>}
+      <p>El dictado se transcribe en el editor. Revisá y corregí el texto antes de interpretarlo.</p>
+    </div>
     <div className="routine-actions">
-      <button type="button" className="routine-primary" disabled={disabled || loading || !source.trim()} onClick={() => void interpret()}>
+      <button type="button" className="routine-primary" disabled={disabled || loading || dictating || !source.trim()} onClick={() => void interpret()}>
         {loading ? "Interpretando…" : "Interpretar"}
       </button>
       {review && <span role="status">{review.matched} ejercicios reconocidos · {review.unresolved} sin resolver</span>}
