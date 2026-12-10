@@ -9,6 +9,7 @@ import { ExerciseVideoDialog } from "@/components/routines/exercise-video-dialog
 import type { CSSProperties } from "react";
 
 type SearchRange = { start: number; end: number; query: string } | null;
+type SpeechRecognitionLike = { lang: string; continuous: boolean; interimResults: boolean; onresult: ((event: { results: ArrayLike<{ 0: { transcript: string } }> }) => void) | null; onerror: ((event: { error?: string }) => void) | null; onend: (() => void) | null; start: () => void; stop: () => void; };
 
 function renderMentionHighlights(value: string, mentions: RoutineMention[]): ReactNode[] {
   const points = Array.from(value);
@@ -153,6 +154,36 @@ export function TextRoutineEditor({ value, mentions, disabled, onChange, label =
   const [creatingExercise, setCreatingExercise] = useState(false);
   const [creationTrackingMode, setCreationTrackingMode] = useState<"weight" | "time">("weight");
   const [createError, setCreateError] = useState("");
+  const recognition = useRef<SpeechRecognitionLike | null>(null);
+  const dictationRange = useRef<{ prefix: string; suffix: string } | null>(null);
+  const [dictating, setDictating] = useState(false);
+  const [voiceError, setVoiceError] = useState("");
+  useEffect(() => () => { recognition.current?.stop(); recognition.current = null; }, []);
+  function startDictation() {
+    if (disabled || creatingExercise || dictating) return;
+    const speechWindow = window as Window & { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike };
+    const SpeechRecognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
+    if (!SpeechRecognition) { setVoiceError("Este navegador no permite dictado por voz. Probá con Chrome o Edge actualizado."); return; }
+    const input = textarea.current;
+    if (!input) return;
+    setVoiceError(""); updateRange(null);
+    dictationRange.current = { prefix: value.slice(0, input.selectionStart), suffix: value.slice(input.selectionEnd) };
+    const instance = new SpeechRecognition();
+    instance.lang = "es-AR"; instance.continuous = true; instance.interimResults = true;
+    instance.onresult = event => {
+      const transcript = Array.from(event.results).map(result => result[0].transcript).join("").trim();
+      const target = dictationRange.current;
+      if (!target || !transcript) return;
+      const separator = target.prefix && !/\\s$/.test(target.prefix) ? " " : "";
+      const next = target.prefix + separator + transcript + target.suffix;
+      handleChange(next, (target.prefix + separator + transcript).length);
+    };
+    instance.onerror = event => { setVoiceError(event.error === "not-allowed" ? "No se concedió permiso para usar el micrófono. Habilitalo en el navegador." : "No pudimos completar el dictado. Podés volver a intentarlo."); setDictating(false); recognition.current = null; };
+    instance.onend = () => { setDictating(false); recognition.current = null; };
+    recognition.current = instance;
+    try { instance.start(); setDictating(true); } catch { recognition.current = null; setDictating(false); setVoiceError("No pudimos iniciar el micrófono. Comprobá los permisos del navegador."); }
+  }
+  function stopDictation() { recognition.current?.stop(); setDictating(false); }
 
   useLayoutEffect(() => {
     const input = textarea.current;
@@ -459,12 +490,17 @@ export function TextRoutineEditor({ value, mentions, disabled, onChange, label =
   }
 
   return <div className="routine-text-editor">
-    <label htmlFor="routine-free-text">{label}</label>
+    <div className="routine-text-editor-heading">
+      <label htmlFor="routine-free-text">{label}</label>
+      {!dictating ? <button type="button" disabled={disabled || creatingExercise} onClick={startDictation}>🎙️ Dictar</button> : <button type="button" onClick={stopDictation}>Detener dictado</button>}
+      {dictating && <span role="status">Escuchando…</span>}
+    </div>
+    {voiceError && <p role="alert">{voiceError}</p>}
     <div className="routine-text-input">
       <div ref={highlight} className="routine-text-highlight-layer" aria-hidden="true">
         {renderMentionHighlights(value, mentions)}
       </div>
-      <textarea ref={textarea} id="routine-free-text" rows={16} maxLength={40000} value={value} disabled={disabled || creatingExercise}
+      <textarea ref={textarea} id="routine-free-text" rows={16} maxLength={40000} value={value} disabled={disabled || creatingExercise || dictating}
       aria-autocomplete="list" aria-controls="routine-mention-options"
       onScroll={syncHighlightScroll}
       onChange={event => handleChange(event.target.value, event.target.selectionStart)}
