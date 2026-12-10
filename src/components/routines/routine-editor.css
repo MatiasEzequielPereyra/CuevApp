@@ -544,3 +544,14 @@
   .routine-interpreter-panel { padding: 9px; }
   .routine-interpreter-panel .routine-actions { flex-wrap: wrap; }
 }
+
+.routine-voice-input {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--dash-border);
+  border-radius: 10px;
+  background: var(--dash-bg);
+}
+.routine-voice-input p { margin: 0; color: var(--dash-muted); font-size: .875rem; }
+.routine-voice-input [role="alert"] { color: var(--dash-danger, #b42318); }
