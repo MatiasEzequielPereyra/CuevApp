@@ -7,6 +7,7 @@ import ts from "typescript";
 import { pesos } from "@/lib/payments/money";
 import * as receiptContracts from "@/lib/receipts/contracts";
 import { StudentIcon } from "../../src/components/routines/student-icon";
+import { countUnreadNotices } from "../../src/lib/notifications/unread-count";
 
 const fixtures = {
   active: true,
@@ -37,6 +38,7 @@ function loadExport(path: string, mocks: Record<string, unknown>) {
 }
 
 const shell = loadExport("src/components/routines/student-shell.tsx", {
+  "@/components/notifications/student-notice-refresh": { StudentNoticeRefresh: () => null },
   "./student-icon": { StudentIcon },
   "next/link": { default: link },
   "@/components/brand/brand-mark": { BrandMark: () => "CUEVA" },
@@ -61,6 +63,7 @@ const receiptPeriods = {
   },
 };
 const { default: membershipPage } = loadExport("src/app/mi-membresia/page.tsx", {
+  "@/lib/notifications/unread-count": { countUnreadNotices },
   "./transfer.css": {},
   "next/link": { default: link },
   "@/components/routines/student-shell": shell,
@@ -77,6 +80,7 @@ const { default: membershipPage } = loadExport("src/app/mi-membresia/page.tsx", 
         select: () => table === "cueva_profiles"
           ? { maybeSingle: async () => ({ data: { role: "alumno" }, error: null }) }
           : {
+              is: async () => ({ count: 0, error: null }),
               order: () => ({
                 limit: async () => ({ data: [], error: null }),
               }),

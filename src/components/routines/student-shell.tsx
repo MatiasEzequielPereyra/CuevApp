@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { StudentNoticeRefresh } from "@/components/notifications/student-notice-refresh";
 import { SessionRefresh } from "@/components/access/session-refresh";
 import { BrandMark } from "@/components/brand/brand-mark";
 import { StudentAccountMenu } from "./student-account-menu";
@@ -24,10 +25,11 @@ export function StudentPageHeading({ title, children }: { title: string; childre
   );
 }
 
-export function StudentShell({ children, active = "cuenta" }: { children: ReactNode; active?: StudentSection }) {
+export function StudentShell({ children, active = "cuenta", unread = null }: { children: ReactNode; active?: StudentSection; unread?: number | null }) {
   return (
     <div className="dashboard student-dashboard">
       <SessionRefresh />
+      <StudentNoticeRefresh />
       <a className="skip-link" href="#contenido">Saltar al contenido</a>
       <header className="student-topbar">
         <div className="student-topbar-inner">
@@ -36,10 +38,15 @@ export function StudentShell({ children, active = "cuenta" }: { children: ReactN
           </Link>
           <nav className="student-routine-nav" aria-label="Navegación del alumno">
             {navigation.map(item => (
-              <Link key={item.section} href={item.href} aria-label={item.name}
+              <Link key={item.section} href={item.href} aria-label={item.section === "notificaciones" && unread !== null ? `Avisos, ${unread} sin leer` : item.name}
                 className={item.section === "cuenta" ? "student-mobile-home" : item.section === "perfil" ? "student-mobile-profile" : undefined}
                 aria-current={active === item.section ? "page" : undefined}>
-                <span className="student-nav-icon"><StudentIcon name={item.icon} /></span>
+                <span className="student-nav-icon">
+                  <StudentIcon name={item.icon} />
+                  {item.section === "notificaciones" && unread !== null && unread > 0 && (
+                    <span className="student-nav-unread" aria-hidden="true">{unread}</span>
+                  )}
+                </span>
                 {item.section === "cuenta" && (
                   <span className="student-home-brand" aria-hidden="true"><BrandMark size={54} decorative /></span>
                 )}

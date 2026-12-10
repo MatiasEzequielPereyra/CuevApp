@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID, createECDH } from "node:crypto";
+import { join } from "node:path";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { chromium, expect } from "@playwright/test";
@@ -28,6 +29,7 @@ const suffix = randomUUID();
 const studentIds = [randomUUID(), randomUUID()];
 const userIds = [];
 const [priceId, periodId, reminderId, deliveryId, inboxId] = Array.from({ length: 5 }, () => randomUUID());
+const noticeIds = Array.from({ length: 51 }, () => randomUUID());
 const emails = studentIds.map((id, index) => `push-integration-${index}-${suffix}@example.test`);
 const password = `CuevA-${randomUUID()}-9!`;
 let databaseConnected = false;
@@ -107,8 +109,16 @@ async function exerciseInbox(ownerCookies, otherCookies) {
     await other.addCookies(browserCookies(otherCookies));
     const ownerPage = await owner.newPage();
     const otherPage = await other.newPage();
+    const bell = page => page.getByRole("navigation", { name: "Navegación del alumno" }).getByRole("link", { name: /^Avisos,/ });
+    const badge = page => bell(page).locator(".student-nav-unread");
+    async function assertCount(page, count) {
+      await expect(bell(page)).toHaveAccessibleName(`Avisos, ${count} sin leer`);
+      if (count === 0) await expect(badge(page)).toHaveCount(0);
+      else await expect(badge(page)).toHaveText(String(count));
+    }
     await otherPage.goto(`${origin}/notificaciones`);
     await expect(otherPage.getByText("Todavía no tenés avisos internos.")).toBeVisible();
+    await assertCount(otherPage, 0);
     const denied = await otherPage.evaluate(async id => {
       const response = await fetch("/api/notifications/inbox", {
         method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }),
@@ -119,16 +129,73 @@ async function exerciseInbox(ownerCookies, otherCookies) {
     assert.equal((await database.query("select read_at from public.cueva_notification_inbox where id=$1", [inboxId])).rows[0].read_at, null);
 
     await ownerPage.goto(`${origin}/notificaciones`);
-    const readResponse = ownerPage.waitForResponse(response => new URL(response.url()).pathname === "/api/notifications/inbox");
-    await ownerPage.getByRole("button", { name: "Marcar como leído" }).click();
+    await assertCount(ownerPage, 1);
+    const markRead = ownerPage.getByRole("button", { name: "Marcar como leído" });
+    const inboxPath = "**/api/notifications/inbox";
+    await ownerPage.route(inboxPath, route => route.fulfill({ status: 503, json: { message: "No pudimos actualizar el aviso." } }), { times: 1 });
+    await markRead.click();
+    await expect(ownerPage.getByText("No pudimos actualizar el aviso.")).toBeVisible();
+    await assertCount(ownerPage, 1);
+    assert.equal((await database.query("select read_at from public.cueva_notification_inbox where id=$1", [inboxId])).rows[0].read_at, null);
+    const readResponse = ownerPage.waitForResponse(response => new URL(response.url()).pathname === "/api/notifications/inbox"
+      && response.request().method() === "PATCH");
+    await markRead.click();
     const response = await readResponse;
     assert.equal(response.status(), 200);
     assert.match((await response.request().allHeaders())["content-length"], /^\d+$/);
     await expect(ownerPage.getByText("Leído", { exact: true })).toBeVisible();
+    await assertCount(ownerPage, 0);
     await ownerPage.reload();
     await expect(ownerPage.getByText("Leído", { exact: true })).toBeVisible();
     assert.ok((await database.query("select read_at from public.cueva_notification_inbox where id=$1", [inboxId])).rows[0].read_at);
     console.log("PASS: inbox browser PATCH with Content-Length 200, persisted after reload, other student 404.");
+
+    await database.query(`
+      insert into cueva_private.student_notices(id,actor,title,body)
+      select id,$2,'Aviso de prueba ' || position,'Conteo local'
+      from unnest($1::uuid[]) with ordinality f(id,position)`, [noticeIds, userIds[0]]);
+    await database.query(`
+      insert into public.cueva_notification_inbox(student_notice_id,student_id,user_id,title,body,created_at)
+      select n.id,$3,$2,n.title,n.body,now() + interval '1 millisecond' * f.position
+      from unnest($1::uuid[]) with ordinality f(id,position)
+      join cueva_private.student_notices n on n.id=f.id`, [noticeIds, userIds[0], studentIds[0]]);
+    // Model restoring a retained app document, without navigating or reloading it.
+    await ownerPage.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    });
+    await assertCount(ownerPage, 51);
+    await expect(ownerPage.getByText("51 sin leer", { exact: true })).toBeVisible();
+    await expect(markRead).toHaveCount(50);
+    await markRead.first().click();
+    await assertCount(ownerPage, 50);
+    await expect(ownerPage.getByText("50 sin leer", { exact: true })).toBeVisible();
+    await expect(markRead).toHaveCount(49);
+    await ownerPage.getByRole("navigation", { name: "Navegación del alumno" }).getByRole("link", { name: "Inicio" }).click();
+    await assertCount(ownerPage, 50);
+    await expect(ownerPage.getByText("50 avisos sin leer", { exact: true })).toBeVisible();
+    await ownerPage.close();
+    const reopened = await owner.newPage();
+    await reopened.goto(`${origin}/mi-rutina`);
+    await assertCount(reopened, 50);
+    await otherPage.reload();
+    await assertCount(otherPage, 0);
+
+    for (const width of [320, 1440]) {
+      await reopened.setViewportSize({ width, height: 880 });
+      for (const theme of ["light", "dark"]) {
+        await reopened.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+        await expect(badge(reopened)).toBeVisible();
+        await expect(badge(reopened)).toHaveCSS("background-color", "rgb(185, 28, 28)");
+        await expect(badge(reopened)).toHaveCSS("color", "rgb(255, 255, 255)");
+        await expect(bell(reopened).getByText("Avisos", { exact: true })).toBeVisible();
+        assert.ok(await reopened.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "counter must fit the viewport");
+        if (process.env.MIGRATION_EVIDENCE) {
+          await reopened.getByRole("navigation", { name: "Navegación del alumno" })
+            .screenshot({ path: join(process.env.MIGRATION_EVIDENCE, `avisos-${width}-${theme}.png`) });
+        }
+      }
+    }
+    console.log("PASS: badge 0/1/50/51, count independent of inbox limit, failed read unchanged, confirmed read reflected in inbox and home, restored app, two students, 320/1440 light/dark.");
   } finally {
     await browser.close();
   }
@@ -399,7 +466,8 @@ try {
 } finally {
   if (databaseConnected) {
     try {
-      await database.query("delete from public.cueva_notification_inbox where id=$1", [inboxId]);
+      await database.query("delete from public.cueva_notification_inbox where id=$1 or student_notice_id=any($2::uuid[])", [inboxId, noticeIds]);
+      await database.query("delete from cueva_private.student_notices where id=any($1::uuid[])", [noticeIds]);
       await database.query("delete from public.cueva_notification_deliveries where id=$1", [deliveryId]);
       await database.query("delete from public.cueva_notifications where id=$1", [reminderId]);
       await database.query("delete from public.cueva_periods where id=$1", [periodId]);

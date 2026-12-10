@@ -1,3 +1,4 @@
+import { countUnreadNotices } from "@/lib/notifications/unread-count";
 import { StudentPlan } from "@/components/routines/student-plan";
 import { ExerciseMention } from "@/components/routines/exercise-mention";
 import { StudentWorkoutExerciseSummary } from "@/components/routines/student-workout-exercise-summary";
@@ -106,12 +107,11 @@ export default async function MyRoutine() {
 
   // RLS vincula la ficha con el UUID autenticado y expone solo
   // la última publicación. No se utiliza service role.
-  const result = await client
-    .from("cueva_routine_publications")
-    .select("id,content,plan,published_at")
-    .order("draft_revision", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const [result, unread] = await Promise.all([
+    client.from("cueva_routine_publications").select("id,content,plan,published_at")
+      .order("draft_revision", { ascending: false }).limit(1).maybeSingle(),
+    countUnreadNotices(client),
+  ]);
 
   const publication = result.data;
   const plan = publication?.plan as Plan | null | undefined;
@@ -145,7 +145,7 @@ export default async function MyRoutine() {
   const mentionedExercisesById = new Map(mentionedExercises.map(exercise => [exercise.id, exercise]));
 
   return (
-    <StudentShell active="rutina">
+    <StudentShell active="rutina" unread={unread}>
       <div className="my-routine">
         <StudentPageHeading title="Mi rutina">
           {publication && (

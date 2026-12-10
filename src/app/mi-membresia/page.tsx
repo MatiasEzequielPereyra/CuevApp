@@ -1,3 +1,4 @@
+import { countUnreadNotices } from "@/lib/notifications/unread-count";
 import Link from "next/link";
 import { StudentPageHeading, StudentShell } from "@/components/routines/student-shell";
 import { pesos } from "@/lib/payments/money";
@@ -159,10 +160,11 @@ export default async function MembershipPage({ searchParams }: { searchParams: P
     return <main className="shell"><h1>Acceso restringido</h1><Link href="/cuenta">Mi cuenta</Link></main>;
   }
 
-  const [renewal, { data: snapshot, error: readError }, receiptPeriods] = await Promise.all([
+  const [renewal, { data: snapshot, error: readError }, receiptPeriods, unread] = await Promise.all([
     readRenewal(client, null),
     client.rpc("cueva_membership_snapshot"),
     client.rpc("cueva_receipt_periods"),
+    countUnreadNotices(client),
   ]);
   const data = snapshot as Membership | null;
   const files = receiptPeriods.error ? null : receiptPeriods.data as Record<string, ReceiptPeriod> | null;
@@ -171,7 +173,7 @@ export default async function MembershipPage({ searchParams }: { searchParams: P
   const destination = currentRenewal && transferAmount(currentRenewal)
     ? await client.rpc("cueva_transfer_destination", { p_admin: false }) : null;
   const shareFallback = (await searchParams)?.comprobante === "no-disponible";
-  return <StudentShell active="membresia">
+  return <StudentShell active="membresia" unread={unread}>
     <StudentPageHeading title="Mi Membresía" />
     {shareFallback && <p className="student-note" role="status">No pudimos recuperar el archivo compartido. Cargalo desde Archivos o Galería.</p>}
     {needsReview && <p className="student-note" role="status">El gimnasio tiene que revisar tu historial antes de abrir otra cuota.</p>}

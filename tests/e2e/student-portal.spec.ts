@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import ts from "typescript";
 import { StudentIcon } from "../../src/components/routines/student-icon";
+import { countUnreadNotices } from "../../src/lib/notifications/unread-count";
 import { PasswordChangeForm } from "../../src/components/auth/password-change-form";
 import { StudentEmailChangeForm } from "../../src/components/auth/student-email-change-form";
 import { canSubmitEmailChange, canSubmitPasswordChange } from "../../src/lib/student-profile-form-validation";
@@ -42,6 +43,7 @@ const accountMenu = loadExport("src/components/routines/student-account-menu.tsx
 });
 
 const shell = loadExport("src/components/routines/student-shell.tsx", {
+  "@/components/notifications/student-notice-refresh": { StudentNoticeRefresh: () => null },
   "./student-icon": { StudentIcon },
   "next/link": { default: link },
   "@/components/brand/brand-mark": {
@@ -78,6 +80,9 @@ const deniedClient = (role: "admin" | "alumno" = "admin") => ({
     if (table === "cueva_profiles") return {
       select: () => ({ maybeSingle: async () => ({ data: { role }, error: null }) }),
     };
+    if (role === "alumno" && table === "cueva_notification_inbox") return {
+      select: () => ({ is: async () => ({ count: 0, error: null }) }),
+    };
     if (role === "admin" && table === "cueva_students") return {
       select: () => ({ eq: () => ({ limit: async () => ({ data: [], count: 0, error: null }) }) }),
     };
@@ -97,6 +102,7 @@ const deniedClient = (role: "admin" | "alumno" = "admin") => ({
 
 function loadStudentPage(path: string, role: "admin" | "alumno" = "admin") {
   return loadExport(path, {
+    "@/lib/notifications/unread-count": { countUnreadNotices },
     "./mi-rutina.css": {},
     "next/link": { default: link },
     "@/components/routines/student-shell": shell,
