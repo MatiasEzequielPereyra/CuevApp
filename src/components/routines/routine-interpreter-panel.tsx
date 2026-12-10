@@ -7,7 +7,7 @@ import {
   type RoutineAdapterIssue,
 } from "@/lib/routines/routine-adapters";
 import { parseRoutineIntermediateRepresentation, type RoutineIRExercise } from "@/lib/routines/routine-ir";
-import type { ExerciseResolution } from "@/lib/routines/interpreter";
+import { normalizeExerciseName, type ExerciseResolution } from "@/lib/routines/interpreter";
 import type { RoutineMention } from "@/lib/routines/mentions";
 import { findRoutineTextMatches, buildRoutineTextMentions, type RoutineTextMatch } from "@/lib/routines/routine-text-matches";
 import type { Exercise, PlanV2 } from "@/lib/routines/types";
@@ -174,7 +174,14 @@ export function RoutineInterpreterPanel({
       // Historical labels help locate existing mentions, but only their exact
       // spans may reuse inactive identities. New references use the active set.
       const candidates = catalog.map(item => ({ id: item.id, name: item.name }));
-      if (format === "text") candidates.push(...mentions.map(mention => ({ id: mention.exercise_id, name: mention.text })));
+      if (format === "text") {
+        const activeNames = catalog.map(item => normalizeExerciseName(item.name)).filter(Boolean);
+        const historical = mentions.filter(mention => {
+          const name = normalizeExerciseName(mention.text);
+          return !activeNames.some(active => name === active || name.startsWith(`${active} `));
+        });
+        candidates.push(...historical.map(mention => ({ id: mention.exercise_id, name: mention.text })));
+      }
       const ir = parseRoutineIntermediateRepresentation(source, candidates);
       const entries = collectEntries(ir);
       const matched = entries.reduce((total, entry) => total

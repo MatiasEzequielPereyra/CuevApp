@@ -862,15 +862,27 @@ test(`el intérprete conserva menciones históricas con estructura=${structured}
   await editor.getByRole("button", { name: "Confirmar y aplicar" }).click();
   await expect(editor.locator(".routine-text-mention-highlight")).toHaveText(["Sentadilla", "Press banca"]);
   await expect(editor.getByText("Borrador guardado", { exact: true })).toBeVisible();
-  await page.reload();
-  await expect(page.locator(".routine-text-mention-highlight")).toHaveText(["Sentadilla", "Press banca"]);
   if (structured) {
-    const updatedEditor = page.getByRole("region", { name: "Editor de rutina" });
-    await updatedEditor.getByRole("textbox", { name: "Rutina en texto libre" }).fill(source + "\nB. Press banca 3x8\nC. Sentadilla 3x8");
-    await updatedEditor.getByRole("button", { name: "Interpretar", exact: true }).click();
-    await expect(updatedEditor.getByText("2 ejercicios reconocidos · 1 sin resolver", { exact: true })).toBeVisible();
-    await expect(updatedEditor.getByRole("button", { name: "Confirmar y aplicar" })).toBeDisabled();
+    await textarea.fill(source + "\nB. Press banca 3x8\nC. Sentadilla 3x8");
+    await editor.getByRole("button", { name: "Interpretar", exact: true }).click();
+    await expect(editor.getByText("2 ejercicios reconocidos · 1 sin resolver", { exact: true })).toBeVisible();
+    await expect(editor.getByRole("button", { name: "Confirmar y aplicar" })).toBeDisabled();
+    // A new active identity with the historical name must be eligible for the
+    // new span without replacing the old mention's identity.
+    catalog.push({ ...catalog[0]!, id: "bbbbbbbb-bbbb-4bbb-8bbb-000000000099", active: true });
+    await editor.getByRole("button", { name: "Interpretar", exact: true }).click();
+    await expect(editor.getByText("3 ejercicios reconocidos · 0 sin resolver", { exact: true })).toBeVisible();
+    const saved = page.waitForRequest(request => request.url().endsWith("/api/rutinas")
+      && request.method() === "POST" && request.postDataJSON().mentions?.length === 3);
+    await editor.getByRole("button", { name: "Confirmar y aplicar" }).click();
+    expect((await saved).postDataJSON().mentions.map((mention: { exercise_id: string }) => mention.exercise_id)).toEqual([
+      catalog[0]!.id, catalog[1]!.id, catalog[2]!.id,
+    ]);
+    await expect(editor.getByText("Borrador guardado", { exact: true })).toBeVisible();
   }
+  await page.reload();
+  await expect(page.locator(".routine-text-mention-highlight")).toHaveText(structured
+    ? ["Sentadilla", "Press banca", "Sentadilla"] : ["Sentadilla", "Press banca"]);
 });
 }
 
