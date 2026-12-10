@@ -315,7 +315,7 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
           <TextRoutineEditor value={local.text_content ?? ""} mentions={local.mentions ?? []} disabled={publishing}
             onChange={(text_content, mentions) => edit({ ...local, text_content, mentions })} />
           <RoutineInterpreterPanel format="text" source={local.text_content ?? ""} mentions={local.mentions ?? []}
-            disabled={publishing || status === "conflict"} onSourceChange={text_content => edit({ ...local, text_content, mentions: [] })}
+            disabled={publishing || status === "conflict"}
             onApplyText={(text_content, mentions) => edit({ ...local, text_content, mentions })}
             onApplyBlocks={() => undefined} />
         </>
