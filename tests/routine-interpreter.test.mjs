@@ -331,6 +331,7 @@ test("keeps warm-up entries separate from lettered sections in the IR", () => {
 });
 
 import {
+  appendPreservedRoutineNotes,
   toBlockRoutineOutput,
   toFreeTextRoutineOutput,
 } from "../src/lib/routines/routine-adapters.ts";
@@ -474,4 +475,54 @@ test("block adapter marks missing sets or reps/duration for coach review", () =>
   assert.equal(output.needsCoachReview, true);
   assert.ok(output.issues.some(issue => issue.code === "incomplete-prescription"));
   assert.equal(output.plan.days[0].blocks[0].rounds, 1);
+});
+
+test("block adapter converts fractional minutes to exact integer seconds", () => {
+  for (const [minutes, seconds] of [["1,5", 90], ["2.05", 123]]) {
+    const ir = parseRoutineIntermediateRepresentation(`Día 1\nA. Plancha 3×${minutes}min`, [{ id: "plank", name: "Plancha" }]);
+    const output = toBlockRoutineOutput(ir, () => "generated");
+    const exercise = output.plan?.days[0]?.blocks[0]?.exercises[0];
+    assert.equal(exercise?.duration, seconds);
+    assert.equal(exercise?.unit, "seconds");
+    assert.deepEqual(output.issues, []);
+  }
+});
+
+test("block adapter blocks durations that cannot be stored without rounding", () => {
+  for (const duration of ["0,5seg", "0,01min", "0seg", "86401seg"]) {
+    const ir = parseRoutineIntermediateRepresentation(`Día 1\nA. Plancha 3x${duration}`, [{ id: "plank", name: "Plancha" }]);
+    const output = toBlockRoutineOutput(ir, () => "generated");
+    assert.equal(output.plan, null);
+    assert.equal(output.needsCoachReview, true);
+    assert.ok(output.issues.some(issue => issue.code === "incomplete-prescription"));
+  }
+});
+
+test("block adapter refuses to apply a routine with no structured exercise entries", () => {
+  const source = "Objetivo: mejorar movilidad\nRecordar hidratarse";
+  const ir = parseRoutineIntermediateRepresentation(source, catalog);
+  const output = toBlockRoutineOutput(ir, () => "unused");
+
+  assert.equal(output.plan, null);
+  assert.equal(output.needsCoachReview, true);
+  assert.ok(output.issues.some(issue => issue.code === "empty-entry"));
+  assert.ok(output.preservedText.includes("Objetivo: mejorar movilidad"));
+  assert.ok(output.preservedText.includes("Recordar hidratarse"));
+});
+
+
+test("appends preserved observations with real line breaks and without duplicating existing lines", () => {
+  assert.equal(
+    appendPreservedRoutineNotes("Nota previa", ["Objetivo: fuerza", "Recordar hidratarse"]),
+    "Nota previa\nObjetivo: fuerza\nRecordar hidratarse",
+  );
+  assert.equal(
+    appendPreservedRoutineNotes("Nota previa\nObjetivo: fuerza", ["Objetivo: fuerza", "Recordar hidratarse"]),
+    "Nota previa\nObjetivo: fuerza\nRecordar hidratarse",
+  );
+  assert.equal(
+    appendPreservedRoutineNotes("Nota previa\r\n", ["Objetivo: fuerza", "Objetivo: fuerza"]),
+    "Nota previa\r\nObjetivo: fuerza",
+  );
+  assert.equal(appendPreservedRoutineNotes("", ["", "  "]), "");
 });
