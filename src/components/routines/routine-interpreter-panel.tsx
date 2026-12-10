@@ -6,7 +6,8 @@ import {
   toFreeTextRoutineOutput,
   type RoutineAdapterIssue,
 } from "@/lib/routines/routine-adapters";
-import { parseRoutineIntermediateRepresentation } from "@/lib/routines/routine-ir";
+import { parseRoutineIntermediateRepresentation, type RoutineIRExercise } from "@/lib/routines/routine-ir";
+import type { ExerciseResolution } from "@/lib/routines/interpreter";
 import type { RoutineMention } from "@/lib/routines/mentions";
 import { findRoutineTextMatches, buildRoutineTextMentions, type RoutineTextMatch } from "@/lib/routines/routine-text-matches";
 import type { Exercise, PlanV2 } from "@/lib/routines/types";
@@ -69,9 +70,12 @@ function collectEntries(ir: ReturnType<typeof parseRoutineIntermediateRepresenta
 function buildStructuredTextMatches(
   source: string,
   ir: ReturnType<typeof parseRoutineIntermediateRepresentation>,
-): { matches: RoutineTextMatch[]; ranges: Array<{ start: number; end: number }> } {
+  activeIds: ReadonlySet<string>,
+  existing: readonly RoutineMention[],
+) {
   const matches: RoutineTextMatch[] = [];
   const ranges: Array<{ start: number; end: number }> = [];
+  const resolutions = new Map<RoutineIRExercise, ExerciseResolution>();
   let searchFrom = 0;
   for (const entry of collectEntries(ir)) {
     const entryStart = source.indexOf(entry.sourceText, searchFrom);
@@ -82,6 +86,11 @@ function buildStructuredTextMatches(
     ranges.push({ start, end });
     let cursor = entryStart;
     for (const exercise of entry.exercises) {
+      let resolution: ExerciseResolution = exercise.resolution;
+      if (resolution.status === "matched" && !activeIds.has(resolution.exerciseId)) {
+        resolution = { status: "missing", exerciseId: null, matchedBy: null, candidateIds: [] };
+      }
+      resolutions.set(exercise, resolution);
       // Prescription parsing collapses whitespace. Locate the equivalent span
       // in the original entry so mention text and Unicode offsets stay literal.
       const pattern = exercise.sourceName.split(/\s+/)
@@ -90,30 +99,41 @@ function buildStructuredTextMatches(
       if (!match) continue;
       const matchStart = cursor + match.index;
       const matchEnd = matchStart + match[0].length;
+      const start = Array.from(source.slice(0, matchStart)).length;
+      const end = Array.from(source.slice(0, matchEnd)).length;
+      const preserved = existing.find(mention => mention.start === start && mention.end === end && mention.text === match[0]);
+      if (preserved) {
+        resolution = { status: "matched", exerciseId: preserved.exercise_id, matchedBy: "name", candidateIds: [preserved.exercise_id] };
+        resolutions.set(exercise, resolution);
+      }
       matches.push({
         sourceName: match[0],
-        start: Array.from(source.slice(0, matchStart)).length,
-        end: Array.from(source.slice(0, matchEnd)).length,
-        resolution: exercise.resolution,
+        start,
+        end,
+        resolution,
       });
       cursor = matchEnd;
     }
     searchFrom = entryEnd;
   }
-  return { matches, ranges };
+  return { matches, ranges, resolutions };
 }
 
-function unresolvedIssues(ir: ReturnType<typeof parseRoutineIntermediateRepresentation>): RoutineAdapterIssue[] {
+function unresolvedIssues(
+  ir: ReturnType<typeof parseRoutineIntermediateRepresentation>,
+  resolutions: ReadonlyMap<RoutineIRExercise, ExerciseResolution> = new Map(),
+): RoutineAdapterIssue[] {
   return collectEntries(ir).flatMap(entry => entry.exercises.flatMap(exercise => {
-    if (exercise.resolution.status === "matched") return [];
-    const ambiguous = exercise.resolution.status === "ambiguous";
+    const resolution = resolutions.get(exercise) ?? exercise.resolution;
+    if (resolution.status === "matched") return [];
+    const ambiguous = resolution.status === "ambiguous";
     return [{
       code: ambiguous ? "ambiguous-exercise" as const : "missing-exercise" as const,
       message: ambiguous
         ? `“${exercise.sourceName}” coincide con más de un ejercicio del catálogo.`
         : `“${exercise.sourceName}” no existe en el catálogo.`,
       sourceText: entry.sourceText,
-      ...(ambiguous ? { candidateIds: exercise.resolution.candidateIds } : {}),
+      ...(ambiguous ? { candidateIds: resolution.candidateIds } : {}),
     }];
   }));
 }
@@ -151,7 +171,11 @@ export function RoutineInterpreterPanel({
     try {
       const catalog = await loadExerciseCatalog();
       if (sequence !== request.current) return;
-      const ir = parseRoutineIntermediateRepresentation(source, catalog.map(item => ({ id: item.id, name: item.name })));
+      // Historical labels help locate existing mentions, but only their exact
+      // spans may reuse inactive identities. New references use the active set.
+      const candidates = catalog.map(item => ({ id: item.id, name: item.name }));
+      if (format === "text") candidates.push(...mentions.map(mention => ({ id: mention.exercise_id, name: mention.text })));
+      const ir = parseRoutineIntermediateRepresentation(source, candidates);
       const entries = collectEntries(ir);
       const matched = entries.reduce((total, entry) => total
         + entry.exercises.filter(item => item.resolution.status === "matched").length, 0);
@@ -164,7 +188,7 @@ export function RoutineInterpreterPanel({
       }));
       if (format === "text") {
         const output = toFreeTextRoutineOutput(ir);
-        const structuredMatches = buildStructuredTextMatches(output.text, ir);
+        const structuredMatches = buildStructuredTextMatches(output.text, ir, new Set(catalog.map(item => item.id)), mentions);
         const unstructuredMatches = findRoutineTextMatches(output.text, catalog, structuredMatches.ranges);
         const textMatches = [...structuredMatches.matches, ...unstructuredMatches].sort((a, b) => a.start - b.start);
         const textIssues: RoutineAdapterIssue[] = unstructuredMatches.flatMap(match => {
@@ -182,7 +206,7 @@ export function RoutineInterpreterPanel({
           const exercise = catalog.find(item => item.id === resolution.exerciseId);
           return [{ sourceName: match.sourceName, catalogName: exercise?.name ?? match.sourceName }];
         });
-        const issues = [...unresolved, ...textIssues].filter((issue, index, all) =>
+        const issues = [...unresolvedIssues(ir, structuredMatches.resolutions), ...textIssues].filter((issue, index, all) =>
           all.findIndex(item => item.code === issue.code && item.sourceText === issue.sourceText) === index);
         setReview({
           source, format,

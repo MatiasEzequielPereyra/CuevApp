@@ -391,7 +391,9 @@ test("el autoguardado no mueve el control durante un clic", async ({ page }) => 
     }
     await route.fulfill({ response });
   });
-  await page.setViewportSize({ width: 1440, height: 790 });
+  // Include the interpreter above the builder while keeping scroll anchoring
+  // out of this native press/release regression by staying at the page top.
+  await page.setViewportSize({ width: 1440, height: 1440 });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto(`${origin}/rutinas?alumno=${shortId}`);
   const editor = page.getByRole("region", { name: "Editor de rutina" });
@@ -832,7 +834,8 @@ test("regresión intérprete: conserva espacios y offsets Unicode en menciones e
   expect(routines.operations).not.toContain("publish");
 });
 
-test("el intérprete conserva menciones históricas al consultar solo ejercicios activos", async ({ page }) => {
+for (const structured of [false, true]) {
+test(`el intérprete conserva menciones históricas con estructura=${structured}`, async ({ page }) => {
   const catalog = [
     { id: "bbbbbbbb-bbbb-4bbb-8bbb-000000000000", name: "Sentadilla", revision: 1, active: true, description: "", video_url: null, video_path: null },
     { id: "bbbbbbbb-bbbb-4bbb-8bbb-000000000001", name: "Press banca", revision: 1, active: false, description: "", video_url: null, video_path: null },
@@ -843,7 +846,9 @@ test("el intérprete conserva menciones históricas al consultar solo ejercicios
   await page.goto(`${origin}/rutinas?alumno=${shortId}`);
   const editor = page.getByRole("region", { name: "Editor de rutina" });
   await editor.getByRole("button", { name: "Texto libre" }).click();
-  await editor.getByRole("textbox", { name: "Rutina en texto libre" }).fill("Hoy Sentadilla y Press banca");
+  const source = structured ? "Día 1\nA. Sentadilla 3x8" : "Hoy Sentadilla";
+  const textarea = editor.getByRole("textbox", { name: "Rutina en texto libre" });
+  await textarea.fill(source);
   await editor.getByRole("button", { name: "Interpretar", exact: true }).click();
   await editor.getByRole("button", { name: "Confirmar y aplicar" }).click();
   await expect(editor.locator(".routine-text-mention-highlight")).toHaveText(["Sentadilla"]);
@@ -851,13 +856,42 @@ test("el intérprete conserva menciones históricas al consultar solo ejercicios
 
   catalog[0]!.active = false;
   catalog[1]!.active = true;
+  await textarea.fill(source + (structured ? "\nB. Press banca 3x8" : " y Press banca"));
   await editor.getByRole("button", { name: "Interpretar", exact: true }).click();
-  await expect(editor.getByText("1 ejercicios reconocidos · 0 sin resolver", { exact: true })).toBeVisible();
+  await expect(editor.getByText(`${structured ? 2 : 1} ejercicios reconocidos · 0 sin resolver`, { exact: true })).toBeVisible();
   await editor.getByRole("button", { name: "Confirmar y aplicar" }).click();
   await expect(editor.locator(".routine-text-mention-highlight")).toHaveText(["Sentadilla", "Press banca"]);
   await expect(editor.getByText("Borrador guardado", { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.locator(".routine-text-mention-highlight")).toHaveText(["Sentadilla", "Press banca"]);
+  if (structured) {
+    const updatedEditor = page.getByRole("region", { name: "Editor de rutina" });
+    await updatedEditor.getByRole("textbox", { name: "Rutina en texto libre" }).fill(source + "\nB. Press banca 3x8\nC. Sentadilla 3x8");
+    await updatedEditor.getByRole("button", { name: "Interpretar", exact: true }).click();
+    await expect(updatedEditor.getByText("2 ejercicios reconocidos · 1 sin resolver", { exact: true })).toBeVisible();
+    await expect(updatedEditor.getByRole("button", { name: "Confirmar y aplicar" })).toBeDisabled();
+  }
+});
+}
+
+test("el intérprete aplica minutos decimales en segundos y bloquea fracciones no representables", async ({ page }) => {
+  await page.route(/\/api\/ejercicios\?offset=0&active=1$/, route => route.fulfill({ json: { exercises: [
+    { id: "bbbbbbbb-bbbb-4bbb-8bbb-000000000002", name: "Plancha", revision: 1, active: true, description: "", video_url: null, video_path: null },
+  ], next: null } }));
+  await page.goto(`${origin}/rutinas?alumno=${shortId}`);
+  const editor = page.getByRole("region", { name: "Editor de rutina" });
+  const source = editor.getByRole("textbox", { name: "Texto de la rutina para interpretar" });
+  await source.fill("Día 1\nA. Plancha 3×1,5min");
+  await editor.getByRole("button", { name: "Interpretar", exact: true }).click();
+  await expect(editor.locator(".routine-interpreter-plan-preview")).toContainText("90 seg");
+  await editor.getByRole("button", { name: "Confirmar y aplicar" }).click();
+  await expect(editor.getByText("Borrador guardado", { exact: true })).toBeVisible();
+  expect(routines.operations).toEqual(["draft"]);
+  await source.fill("Día 1\nA. Plancha 3x0,5seg");
+  await editor.getByRole("button", { name: "Interpretar", exact: true }).click();
+  await expect(editor.getByRole("button", { name: "Confirmar y aplicar" })).toBeDisabled();
+  await expect(editor.getByText(/La duración debe poder expresarse/)).toBeVisible();
+  expect(routines.operations).toEqual(["draft"]);
 });
 
 test("regresión intérprete: libera una carga invalidada sin liberar la siguiente", async ({ page }) => {

@@ -6,6 +6,10 @@ Se corrigen la elegibilidad del catálogo (solo ejercicios activos para nuevas
 referencias), la localización de nombres con espacios normalizados sin alterar
 texto ni offsets Unicode, y la limpieza de cargas invalidadas sin liberar una
 petición posterior. Las menciones existentes se conservan por separado.
+En texto estructurado se reutiliza una identidad histórica solo en su rango
+literal existente; no se ofrecen nuevas referencias inactivas. Las duraciones
+en minutos decimales se convierten a segundos enteros cuando la conversión es
+exacta; los valores que requieren redondeo o exceden el contrato se bloquean.
 Las pruebas de regresión reproducen los tres defectos en el componente real;
 incluyen paginación, ambos formatos, persistencia de menciones y respuestas
 fuera de orden. No hay cambios de esquema, permisos ni contratos de guardado.

@@ -1,5 +1,6 @@
 import type { PlanV2 } from "./types.ts";
 import type { RoutineIntermediateRepresentation, RoutineIREntry } from "./routine-ir.ts";
+import type { RoutinePrescription } from "./interpreter.ts";
 
 export type RoutineAdapterIssue = {
   code: "missing-exercise" | "ambiguous-exercise" | "unclassified-text" | "empty-entry" | "incomplete-prescription" | "preserved-in-note";
@@ -72,6 +73,19 @@ function entryNote(entry: RoutineIREntry): string {
   return details.join(" · ");
 }
 
+function storableDuration(duration: NonNullable<RoutinePrescription["duration"]>) {
+  if (Number.isInteger(duration.value) && duration.value > 0 && duration.value <= 86400) return duration;
+  if (duration.unit === "minutes") {
+    const seconds = duration.value * 60;
+    const integerSeconds = Math.round(seconds);
+    const tolerance = Number.EPSILON * Math.max(1, Math.abs(seconds)) * 4;
+    if (integerSeconds > 0 && integerSeconds <= 86400 && Math.abs(seconds - integerSeconds) <= tolerance) {
+      return { value: integerSeconds, unit: "seconds" as const };
+    }
+  }
+  return null;
+}
+
 /**
  * Converts only catalog-resolved entries. Any missing/ambiguous exercise blocks
  * conversion completely; this prevents placeholder IDs or silent exercise creation.
@@ -113,6 +127,15 @@ export function toBlockRoutineOutput(
       if (unresolved.length) return [];
 
       const prescription = entry.prescription;
+      const duration = prescription.duration ? storableDuration(prescription.duration) : null;
+      if (prescription.duration && !duration) {
+        issues.push({
+          code: "incomplete-prescription",
+          message: "La duración debe poder expresarse en segundos o minutos enteros, entre 1 y 86400, sin redondear.",
+          sourceText: entry.sourceText,
+        });
+        return [];
+      }
       if (prescription.sets === null || (!prescription.duration && prescription.reps === null)) {
         issues.push({
           code: "incomplete-prescription",
@@ -138,12 +161,12 @@ export function toBlockRoutineOutput(
           name: exercise.sourceName,
           note,
         };
-        return prescription.duration
+        return duration
           ? {
               ...base,
               mode: "time" as const,
-              duration: prescription.duration.value,
-              unit: prescription.duration.unit,
+              duration: duration.value,
+              unit: duration.unit,
             }
           : {
               ...base,
@@ -197,6 +220,7 @@ export function toBlockRoutineOutput(
   }
   const hasUnresolvedExercise = issues.some(issue =>
     issue.code === "missing-exercise" || issue.code === "ambiguous-exercise" || issue.code === "empty-entry");
+  const hasInvalidDuration = allEntries.some(entry => entry.prescription.duration && !storableDuration(entry.prescription.duration));
   const preservedText = [...new Set([
     ...ir.unclassifiedText,
     ...allEntries.flatMap(entry => {
@@ -212,7 +236,7 @@ export function toBlockRoutineOutput(
 
   return {
     format: "blocks",
-    plan: hasUnresolvedExercise ? null : { version: 2, days },
+    plan: hasUnresolvedExercise || hasInvalidDuration ? null : { version: 2, days },
     needsCoachReview: ir.needsCoachReview || issues.length > 0,
     issues,
     preservedText,
