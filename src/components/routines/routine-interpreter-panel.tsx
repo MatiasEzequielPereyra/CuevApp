@@ -370,7 +370,7 @@ export function RoutineInterpreterPanel({
         placeholder={"Escribí o pegá la rutina por bloques…\n\nDía 1\nA. Sentadilla 3x8\nB. Plancha 3x30seg"}
       />
     </div>}
-    <div className="routine-voice-input">
+    {format === "blocks" && <div className="routine-voice-input">
       <div className="routine-actions">
         <button type="button" disabled={disabled || loading || dictating} onClick={startDictation}>🎙️ Dictar rutina</button>
         {dictating && <button type="button" onClick={stopDictation}>Detener dictado</button>}
@@ -378,7 +378,7 @@ export function RoutineInterpreterPanel({
       </div>
       {voiceError && <p role="alert">{voiceError}</p>}
       <p>El dictado se transcribe en el editor. Revisá y corregí el texto antes de interpretarlo.</p>
-    </div>
+    </div>}
     <div className="routine-actions">
       <button type="button" className="routine-primary" disabled={disabled || loading || dictating || !source.trim()} onClick={() => void interpret()}>
         {loading ? "Interpretando…" : "Interpretar"}
