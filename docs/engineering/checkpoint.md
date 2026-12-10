@@ -1,5 +1,25 @@
 # Checkpoint CUEVA
 
+## PR #119 — Correcciones para revisión — 2026-12-10
+
+Se corrigen la elegibilidad del catálogo (solo ejercicios activos para nuevas
+referencias), la localización de nombres con espacios normalizados sin alterar
+texto ni offsets Unicode, y la limpieza de cargas invalidadas sin liberar una
+petición posterior. Las menciones existentes se conservan por separado.
+Las pruebas de regresión reproducen los tres defectos en el componente real;
+incluyen paginación, ambos formatos, persistencia de menciones y respuestas
+fuera de orden. No hay cambios de esquema, permisos ni contratos de guardado.
+
+Base de esta corrección: `e95a1527c29fe36a24b1ca43250921e0da66f934`,
+PR [#119](https://github.com/MatiasEzequielPereyra/CuevApp/pull/119).
+Los resultados de revisión independiente, CI del HEAD exacto, integración y
+despliegue se informan por separado; esta entrada no acredita esos pasos.
+
+SKILLS_SELECTED / SKILLS_APPLIED: `cueva-feature-development`,
+`cueva-acceptance-audit`, `cueva-release`, `diagnosing-bugs`, `code-review`,
+`vercel:deployments-cicd`, `vercel:verification`.
+SKILL_SOURCES: `.agents/skills/<nombre>/SKILL.md` y guías del host.
+
 ## Estado operativo — 2026-12-04
 
 La última publicación comprobada durante este relevamiento fue

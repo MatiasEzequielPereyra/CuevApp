@@ -717,7 +717,7 @@ test("UX-002 combina estado, cuota, rutina y acceso con datos reales del contrat
 });
 
 test("el intérprete convierte coincidencias del catálogo en menciones en texto libre", async ({ page }) => {
-  await page.route(/\/api\/ejercicios\?offset=0$/, route => route.fulfill({
+  await page.route(/\/api\/ejercicios\?offset=0&active=1$/, route => route.fulfill({
     status: 200,
     contentType: "application/json",
     body: JSON.stringify({ exercises: [
@@ -746,7 +746,7 @@ test("el intérprete convierte coincidencias del catálogo en menciones en texto
 });
 
 test("el intérprete revisa y aplica una rutina estructurada por bloques", async ({ page }) => {
-  await page.route(/\/api\/ejercicios\?offset=0$/, route => route.fulfill({
+  await page.route(/\/api\/ejercicios\?offset=0&active=1$/, route => route.fulfill({
     status: 200,
     contentType: "application/json",
     body: JSON.stringify({ exercises: [
@@ -778,4 +778,120 @@ test("el intérprete revisa y aplica una rutina estructurada por bloques", async
   await expect(editor.getByText("Interpretación aplicada", { exact: true })).toBeVisible();
   await expect(editor.getByText("Borrador guardado", { exact: true })).toBeVisible();
   expect(routines.operations).toEqual(["draft"]);
+});
+
+for (const format of ["text", "blocks"] as const) {
+  test(`regresión intérprete: solo catálogo activo paginado en ${format}`, async ({ page }) => {
+    const pages: URL[] = [];
+    const inactive = { id: "bbbbbbbb-bbbb-4bbb-8bbb-000000000099", name: "Press banca", revision: 1, active: false, description: "", video_url: null, video_path: null };
+    const active = { ...inactive, id: "bbbbbbbb-bbbb-4bbb-8bbb-000000000000", name: "Sentadilla", active: true };
+    await page.route(/\/api\/ejercicios\?/, route => {
+      const url = new URL(route.request().url());
+      if (!url.searchParams.has("offset")) return route.continue();
+      pages.push(url);
+      const offset = Number(url.searchParams.get("offset"));
+      return route.fulfill({ json: {
+        exercises: offset === 0 ? (url.searchParams.get("active") === "1" ? [] : [inactive]) : [active],
+        next: offset === 0 ? 100 : null,
+      } });
+    });
+    await page.goto(`${origin}/rutinas?alumno=${shortId}`);
+    const editor = page.getByRole("region", { name: "Editor de rutina" });
+    if (format === "text") await editor.getByRole("button", { name: "Texto libre" }).click();
+    const source = editor.getByRole("textbox", { name: format === "text" ? "Rutina en texto libre" : "Texto de la rutina para interpretar" });
+    await source.fill("Día 1\nA. Press banca 3x8\nB. Sentadilla 3x8");
+    await editor.getByRole("button", { name: "Interpretar", exact: true }).click();
+    await expect(editor.getByText("1 ejercicios reconocidos · 1 sin resolver", { exact: true })).toBeVisible();
+    await expect(editor.getByRole("button", { name: "Confirmar y aplicar" })).toBeDisabled();
+    expect(pages.map(url => [url.searchParams.get("offset"), url.searchParams.get("active")])).toEqual([["0", "1"], ["100", "1"]]);
+    expect(routines.operations).not.toContain("publish");
+  });
+}
+
+test("regresión intérprete: conserva espacios y offsets Unicode en menciones estructuradas", async ({ page }) => {
+  await page.route(/\/api\/ejercicios\?/, route => route.fulfill({ json: { exercises: [
+    { id: "bbbbbbbb-bbbb-4bbb-8bbb-000000000000", name: "Sentadilla", revision: 1, active: true, description: "", video_url: null, video_path: null },
+    { id: "bbbbbbbb-bbbb-4bbb-8bbb-000000000001", name: "Press banca", revision: 1, active: true, description: "", video_url: null, video_path: null },
+  ], next: null } }));
+  await page.goto(`${origin}/rutinas?alumno=${shortId}`);
+  const editor = page.getByRole("region", { name: "Editor de rutina" });
+  await editor.getByRole("button", { name: "Texto libre" }).click();
+  const source = "🏋️\nDía 1\nA. Press   banca 3x8\nB. Sentadilla + Press\tbanca 3x8";
+  const textarea = editor.getByRole("textbox", { name: "Rutina en texto libre" });
+  await textarea.fill(source);
+  await editor.getByRole("button", { name: "Interpretar", exact: true }).click();
+  await expect(editor.getByText("3 ejercicios reconocidos · 0 sin resolver", { exact: true })).toBeVisible();
+  await editor.getByRole("button", { name: "Confirmar y aplicar" }).click();
+  await expect(textarea).toHaveValue(source);
+  const highlights = editor.locator(".routine-text-mention-highlight");
+  await expect(highlights).toHaveText(["Press   banca", "Sentadilla", "Press\tbanca"]);
+  await expect(editor.getByText("Borrador guardado", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Rutina en texto libre" })).toHaveValue(source);
+  await expect(page.locator(".routine-text-mention-highlight")).toHaveText(["Press   banca", "Sentadilla", "Press\tbanca"]);
+  expect(routines.operations).not.toContain("publish");
+});
+
+test("el intérprete conserva menciones históricas al consultar solo ejercicios activos", async ({ page }) => {
+  const catalog = [
+    { id: "bbbbbbbb-bbbb-4bbb-8bbb-000000000000", name: "Sentadilla", revision: 1, active: true, description: "", video_url: null, video_path: null },
+    { id: "bbbbbbbb-bbbb-4bbb-8bbb-000000000001", name: "Press banca", revision: 1, active: false, description: "", video_url: null, video_path: null },
+  ];
+  await page.route(/\/api\/ejercicios\?offset=0&active=1$/, route => route.fulfill({
+    json: { exercises: catalog.filter(exercise => exercise.active), next: null },
+  }));
+  await page.goto(`${origin}/rutinas?alumno=${shortId}`);
+  const editor = page.getByRole("region", { name: "Editor de rutina" });
+  await editor.getByRole("button", { name: "Texto libre" }).click();
+  await editor.getByRole("textbox", { name: "Rutina en texto libre" }).fill("Hoy Sentadilla y Press banca");
+  await editor.getByRole("button", { name: "Interpretar", exact: true }).click();
+  await editor.getByRole("button", { name: "Confirmar y aplicar" }).click();
+  await expect(editor.locator(".routine-text-mention-highlight")).toHaveText(["Sentadilla"]);
+  await expect(editor.getByText("Borrador guardado", { exact: true })).toBeVisible();
+
+  catalog[0]!.active = false;
+  catalog[1]!.active = true;
+  await editor.getByRole("button", { name: "Interpretar", exact: true }).click();
+  await expect(editor.getByText("1 ejercicios reconocidos · 0 sin resolver", { exact: true })).toBeVisible();
+  await editor.getByRole("button", { name: "Confirmar y aplicar" }).click();
+  await expect(editor.locator(".routine-text-mention-highlight")).toHaveText(["Sentadilla", "Press banca"]);
+  await expect(editor.getByText("Borrador guardado", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.locator(".routine-text-mention-highlight")).toHaveText(["Sentadilla", "Press banca"]);
+});
+
+test("regresión intérprete: libera una carga invalidada sin liberar la siguiente", async ({ page }) => {
+  const pending: Array<() => Promise<void>> = [];
+  await page.route(/\/api\/ejercicios\?/, route => {
+    if (!new URL(route.request().url()).searchParams.has("offset")) return route.continue();
+    pending.push(() => route.fulfill({ json: { exercises: [
+      { id: "bbbbbbbb-bbbb-4bbb-8bbb-000000000000", name: "Sentadilla", revision: 1, active: true, description: "", video_url: null, video_path: null },
+    ], next: null } }));
+  });
+  await page.goto(`${origin}/rutinas?alumno=${shortId}`);
+  const editor = page.getByRole("region", { name: "Editor de rutina" });
+  await editor.getByRole("button", { name: "Texto libre" }).click();
+  const textarea = editor.getByRole("textbox", { name: "Rutina en texto libre" });
+  const source = "Día 1\nA. Sentadilla 3x8";
+  await textarea.fill(source);
+  await editor.getByRole("button", { name: "Interpretar", exact: true }).click();
+  await expect.poll(() => pending.length).toBe(1);
+  await textarea.fill("Otro texto");
+  await pending[0]!();
+  // The stale request's completion must reach the browser before returning to A.
+  await page.waitForLoadState("networkidle");
+  await textarea.fill(source);
+  await expect(editor.getByRole("button", { name: "Interpretar", exact: true })).toBeEnabled();
+  await expect(editor.getByRole("heading", { name: "Revisión de la interpretación" })).toHaveCount(0);
+
+  await editor.getByRole("button", { name: "Interpretar", exact: true }).click();
+  await expect.poll(() => pending.length).toBe(2);
+  await textarea.fill("Otro texto");
+  await editor.getByRole("button", { name: "Interpretar", exact: true }).click();
+  await expect.poll(() => pending.length).toBe(3);
+  await pending[1]!();
+  await expect(editor.getByRole("button", { name: "Interpretando…", exact: true })).toBeDisabled();
+  await pending[2]!();
+  await expect(editor.getByRole("button", { name: "Interpretar", exact: true })).toBeEnabled();
+  await expect(editor.getByRole("heading", { name: "Revisión de la interpretación" })).toBeVisible();
 });

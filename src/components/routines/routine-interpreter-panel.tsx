@@ -42,7 +42,7 @@ async function loadExerciseCatalog(): Promise<Exercise[]> {
   let offset = 0;
   for (let page = 0; page < 100; page++) {
     const response = await fetch(
-      `/api/ejercicios?${new URLSearchParams({ offset: String(offset) })}`,
+      `/api/ejercicios?${new URLSearchParams({ offset: String(offset), active: "1" })}`,
       { cache: "no-store", signal: AbortSignal.timeout(15000) },
     );
     const result = await response.json();
@@ -82,11 +82,16 @@ function buildStructuredTextMatches(
     ranges.push({ start, end });
     let cursor = entryStart;
     for (const exercise of entry.exercises) {
-      const matchStart = source.indexOf(exercise.sourceName, cursor);
-      if (matchStart < 0 || matchStart + exercise.sourceName.length > entryEnd) continue;
-      const matchEnd = matchStart + exercise.sourceName.length;
+      // Prescription parsing collapses whitespace. Locate the equivalent span
+      // in the original entry so mention text and Unicode offsets stay literal.
+      const pattern = exercise.sourceName.split(/\s+/)
+        .map(word => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
+      const match = new RegExp(pattern, "u").exec(source.slice(cursor, entryEnd));
+      if (!match) continue;
+      const matchStart = cursor + match.index;
+      const matchEnd = matchStart + match[0].length;
       matches.push({
-        sourceName: exercise.sourceName,
+        sourceName: match[0],
         start: Array.from(source.slice(0, matchStart)).length,
         end: Array.from(source.slice(0, matchEnd)).length,
         resolution: exercise.resolution,
@@ -211,7 +216,7 @@ export function RoutineInterpreterPanel({
     } catch (cause) {
       if (sequence === request.current) setError(cause instanceof Error ? cause.message : "No pudimos interpretar el texto.");
     } finally {
-      if (sequence === request.current) setLoadingRequest(null);
+      setLoadingRequest(current => current?.sequence === sequence ? null : current);
     }
   }
 
