@@ -54,7 +54,7 @@ const shell = loadExport("src/components/routines/student-shell.tsx", {
       }),
   },
   "./student-account-menu": accountMenu,
-}) as { StudentShell: (props: { children?: React.ReactNode; active?: string }) => React.ReactElement };
+}) as { StudentShell: (props: { children?: React.ReactNode; active?: string; unread?: number }) => React.ReactElement };
 
 const home = loadExport("src/components/routines/student-home.tsx", {
   "next/link": { default: link },
@@ -159,6 +159,37 @@ test("la navegación mantiene cuatro secciones y mueve la cuenta al icono superi
   await expect(page.getByRole("link", { name: "Saltar al contenido" })).toHaveAttribute("href", "#contenido");
   await expect(page.getByRole("button", { name: "Opciones de cuenta" })).toBeVisible();
   await expect(page.locator(".student-account-popover")).toBeHidden();
+});
+
+test("el contador completo de Avisos queda separado de la etiqueta y las acciones vecinas", async ({ page }) => {
+  const css = readFileSync("src/app/globals.css", "utf8");
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const unread of [100, 1000]) {
+      const markup = renderToStaticMarkup(React.createElement(shell.StudentShell, { unread }));
+      await page.setContent(`<!doctype html><html lang="es-AR"><head><style>${css}</style></head><body>${markup}</body></html>`);
+      const nav = page.getByRole("navigation", { name: "Navegación del alumno" });
+      const link = nav.getByRole("link", { name: `Avisos, ${unread} sin leer` });
+      const badge = link.locator(".student-nav-unread");
+      await expect(badge).toHaveText(String(unread));
+      const [bubble, label, hitArea, home, profile] = await Promise.all([
+        badge.boundingBox(), link.getByText("Avisos", { exact: true }).boundingBox(), link.boundingBox(),
+        nav.getByRole("link", { name: "Inicio" }).boundingBox(),
+        nav.locator('a[href="/mi-perfil"]').boundingBox(),
+      ]);
+      expect(bubble && label && hitArea && home).toBeTruthy();
+      if (!bubble || !label || !hitArea || !home) throw Error("Missing visible navigation");
+      expect(bubble.x).toBeGreaterThanOrEqual(home.x + home.width);
+      expect(bubble.x + bubble.width).toBeLessThanOrEqual(hitArea.x + hitArea.width);
+      if (width === 320) {
+        expect(profile).toBeTruthy();
+        if (profile) expect(bubble.x + bubble.width).toBeLessThanOrEqual(profile.x);
+        expect(bubble.y + bubble.height).toBeLessThanOrEqual(label.y);
+      } else {
+        expect(label.x - (bubble.x + bubble.width)).toBeGreaterThanOrEqual(4);
+      }
+    }
+  }
 });
 
 test("el desplegable por iconos funciona a 320 px con salida protegida y sin desbordar", async ({ page }) => {
