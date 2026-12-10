@@ -6,11 +6,13 @@ import { routineEditorFixture } from "./routine-editor-fixture";
 const origin = "http://127.0.0.1:3235";
 const publicationId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const exerciseId = "bbbbbbbb-bbbb-4bbb-8bbb-000000000001";
+const inboxId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const routines = routineEditorFixture();
 test.use({ hasTouch: true });
 test.describe.configure({ mode: "serial" });
 let fixture: Awaited<ReturnType<typeof studentFixture>>;
 let app: ReturnType<typeof startStudentsApp>;
+let inboxReadAt: string | null = null;
 
 test.beforeAll(async () => {
   fixture = await studentFixture(async (request, url) => {
@@ -30,8 +32,8 @@ test.beforeAll(async () => {
     if (url.pathname === "/rpc/cueva_my_routine_video_ids") return { body: [exerciseId] };
     if (url.pathname === "/rpc/cueva_student_assigned_exercises") return { body: [] };
     if (url.pathname === "/cueva_notification_inbox") return { body: [{
-      id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", title: "Aviso local de prueba", body: "Contenido sintético",
-      created_at: "2026-11-18T12:00:00Z", read_at: null,
+      id: inboxId, title: "Aviso local de prueba", body: "Contenido sintético",
+      created_at: "2026-11-18T12:00:00Z", read_at: inboxReadAt,
     }] };
     return routines.handle(request, url);
   });
@@ -65,7 +67,12 @@ test("Notificaciones hidrata la fecha calculada por el servidor y conserva el di
     });
   });
   await page.route("**/api/notifications/push", route => route.fulfill({ json: { registered: false } }));
-  await page.route("**/api/notifications/inbox", route => route.fulfill({ json: { readAt: "2026-11-18T12:10:00Z" } }));
+  await page.route("**/api/notifications/inbox", route => {
+    expect(route.request().method()).toBe("PATCH");
+    expect(route.request().postDataJSON()).toEqual({ id: inboxId });
+    inboxReadAt = "2026-11-18T12:10:00Z";
+    return route.fulfill({ json: { read: true, readAt: inboxReadAt } });
+  });
   await page.goto(`${origin}/notificaciones`);
   await expect(page.getByRole("heading", { name: "Notificaciones", exact: true })).toBeVisible();
   await expect(page.locator(".student-notifications")).toBeVisible();
