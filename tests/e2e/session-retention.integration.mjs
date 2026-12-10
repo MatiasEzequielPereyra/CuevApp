@@ -39,15 +39,17 @@ async function account(role, ready = true) {
 async function openLogin(page, path = "/ingresar") {
   await page.goto(origin + path);
   await expect(page).toHaveURL(origin + "/ingresar");
-  await expect(page.getByRole("checkbox", { name: "Mantener sesión iniciada" })).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Mantener sesión iniciada" })).toBeChecked();
   await expect(page.getByLabel("Correo electrónico")).toBeVisible();
+  await expect(page.getByLabel("Correo electrónico")).toHaveAttribute("autocomplete", "username");
+  await expect(page.getByLabel("Contraseña", { exact: true })).toHaveAttribute("autocomplete", "current-password");
 }
 
 async function login(page, { email, password }, remember) {
   await openLogin(page, "/");
   await page.getByLabel("Correo electrónico").fill(email);
   await page.getByLabel("Contraseña", { exact: true }).fill(password);
-  if (remember) await page.getByRole("checkbox", { name: "Mantener sesión iniciada" }).press("Space");
+  if (!remember) await page.getByRole("checkbox", { name: "Mantener sesión iniciada" }).uncheck();
   await page.getByRole("button", { name: "Ingresar", exact: true }).click();
   await expect(page).toHaveURL(origin + "/cuenta");
 }
@@ -69,7 +71,7 @@ async function storedSession(context, mode) {
   return { session, fragments };
 }
 
-async function refresh(context, mode, path, realExpiry = false) {
+async function refresh(context, mode, path, realExpiry = false, page = null) {
   const before = await storedSession(context, mode);
   if (realExpiry) {
     // This optional local pass uses real short-lived JWTs issued by isolated Auth.
@@ -87,14 +89,22 @@ async function refresh(context, mode, path, realExpiry = false) {
     for (const fragment of before.fragments) await context.clearCookies({ name: fragment.name });
     await context.addCookies(createChunks(authKey, encoded).map(chunk => ({ ...before.fragments[0], ...chunk })));
   }
-  const response = await context.request.get(origin + path, { maxRedirects: 0 });
-  assert.equal(response.status(), 200);
+  let response;
+  if (page) {
+    const reply = page.waitForResponse(candidate => candidate.url() === origin + path && candidate.request().method() === "POST");
+    await page.clock.fastForward(301_000);
+    response = await reply;
+    await response.finished();
+  } else {
+    response = await context.request.get(origin + path, { maxRedirects: 0 });
+  }
+  assert.equal(response.status(), page ? 204 : 200);
   assert.match(response.headers()["cache-control"], /no-store/);
   const after = await storedSession(context, mode);
   assert.ok(after.session.refresh_token !== before.session.refresh_token, "real Auth rotated the refresh token");
   assert.ok(after.session.access_token !== before.session.access_token, "real Auth issued a different JWT");
   if (mode !== "legacy") {
-    const written = new Set(response.headersArray().filter(({ name }) => name.toLowerCase() === "set-cookie")
+    const written = new Set((await response.headersArray()).filter(({ name }) => name.toLowerCase() === "set-cookie")
       .map(({ value }) => value.split("=")[0]));
     assert.ok(after.fragments.every(({ name }) => written.has(name)) && written.has(preference), "refresh renewed every live fragment and the preference");
   }
@@ -126,19 +136,29 @@ try {
   await persistent.close();
   persistent = await chromium.launchPersistentContext(profile);
   page = persistent.pages()[0];
+  await page.clock.install();
+  const manifestResponse = await persistent.request.get(origin + "/manifest.webmanifest");
+  const { start_url: startUrl } = await manifestResponse.json();
+  assert.equal(startUrl, "/cuenta");
+  await assertEntry(page, startUrl);
   await assertEntry(page, "/");
   await assertEntry(page, "/ingresar");
   console.log("PASS remembered login, HttpOnly fragments and two direct entries after browser restart.");
 
   phase = "remembered refresh";
   const realExpiry = process.env.CUEVA_SESSION_TEST_REAL_EXPIRY === "1";
-  await refresh(persistent, "remembered", "/mi-cuenta", realExpiry);
-  console.log(`PASS remembered renewal through Auth${realExpiry ? " after JWT expired" : " (SDK expiry metadata due)"}.`);
+  const expiredRefresh = await refresh(persistent, "remembered", "/api/acceso/sesion", realExpiry, page);
+  await expect(page).toHaveURL(origin + "/cuenta");
+  console.log(`PASS background renewal through Auth without navigation${realExpiry ? " after JWT expired" : " (SDK expiry metadata due)"}.`);
 
-  phase = "logout, history, restart and existing global scope";
-  const other = createClient(API_URL, CUEVA_PUBLISHABLE_KEY, options);
-  const otherLogin = await other.auth.signInWithPassword({ email: admin.email, password: admin.password });
-  assert.ok(!otherLogin.error && otherLogin.data.session);
+  phase = "local logout with two independent browser sessions";
+  browser = await chromium.launch();
+  const other = await browser.newContext();
+  const otherPage = await other.newPage();
+  await login(otherPage, admin, true);
+  const otherSession = (await storedSession(other, "remembered")).session;
+  const sessionId = token => JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()).session_id;
+  assert.ok(sessionId(expiredRefresh.access_token) !== sessionId(otherSession.access_token), "two distinct Auth sessions for one account");
   await persistent.addCookies([
     { name: `${authKey}.19`, value: "obsolete-test-fragment", url: origin },
     { name: `${authKey}-code-verifier.0`, value: "obsolete-test-verifier", url: origin },
@@ -148,8 +168,11 @@ try {
   await page.getByRole("button", { name: "Cerrar sesión", exact: true }).first().click();
   await expect(page).toHaveURL(origin + "/ingresar");
   assert.ok(!(await persistent.cookies(origin)).some(({ name }) => isAuthCookie(name) || name === preference));
-  const otherRefresh = await other.auth.refreshSession();
-  assert.ok(otherRefresh.error && !otherRefresh.data.session, "logout still revokes other Auth sessions");
+  const revokedClient = createClient(API_URL, CUEVA_PUBLISHABLE_KEY, options);
+  const revokedRefresh = await revokedClient.auth.refreshSession({ refresh_token: expiredRefresh.refresh_token });
+  assert.ok(revokedRefresh.error && !revokedRefresh.data.session, "the signed-out session cannot renew");
+  await assertEntry(otherPage, startUrl);
+  await refresh(other, "remembered", "/mi-cuenta");
   await page.goBack();
   await expect(page.getByLabel("Correo electrónico")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Mi cuenta", exact: true })).toHaveCount(0);
@@ -158,18 +181,44 @@ try {
   await openLogin(persistent.pages()[0], "/cuenta");
   await persistent.close();
   persistent = null;
-  console.log("PASS logout clears fragments and preference, preserves global Auth scope, back and restart stay signed out.");
+  console.log("PASS on-device logout revokes only its Auth session, clears fragments and preference, and stays signed out after back/restart. Other browser remains authorized and renews.");
+
+  phase = "explicit global security revocation";
+  const third = await browser.newContext();
+  await login(await third.newPage(), admin, true);
+  const thirdSession = (await storedSession(third, "remembered")).session;
+  const { session: survivingSession } = await storedSession(other, "remembered");
+  const securityRevoke = await service.auth.admin.signOut(survivingSession.access_token, "global");
+  assert.ok(!securityRevoke.error, "explicit Auth global revocation succeeded");
+  for (const session of [survivingSession, thirdSession]) {
+    const revoked = await revokedClient.auth.refreshSession({ refresh_token: session.refresh_token });
+    assert.ok(revoked.error && !revoked.data.session, "account security revocation invalidates every session");
+  }
+  await openLogin(otherPage, startUrl);
+  await third.close();
+  await other.close();
+  console.log("PASS explicit global security revocation still rejects both independent sessions.");
 
   phase = "unchecked native form, renewal and gate";
-  browser = await chromium.launch();
   const native = await browser.newContext({ javaScriptEnabled: false });
   const nativePage = await native.newPage();
+  await openLogin(nativePage);
+  await nativePage.getByLabel("Correo electrónico").fill(student.email);
+  await nativePage.getByLabel("Contraseña", { exact: true }).fill(`Rechazada!9-${randomUUID()}`);
+  await nativePage.getByRole("checkbox", { name: "Mantener sesión iniciada" }).uncheck();
+  await nativePage.getByRole("button", { name: "Ingresar", exact: true }).click();
+  await expect(nativePage.locator("form").getByRole("alert")).toContainText("Revisá tu correo y contraseña");
+  await expect(nativePage.getByRole("checkbox", { name: "Mantener sesión iniciada" })).not.toBeChecked();
+  await expect(nativePage.getByLabel("Contraseña", { exact: true })).toHaveValue("");
+  assert.ok(!nativePage.url().includes(encodeURIComponent(student.email)), "errors do not put credentials in the URL");
   await login(nativePage, student, false);
   await assertEntry(nativePage, "/ingresar");
   const studentSession = await refresh(native, "session", "/mi-perfil");
+  assert.equal((await native.request.post(origin + "/api/acceso/sesion", { headers: { origin: "https://otro.example.test" } })).status(), 403);
   await nativePage.goto(origin + "/mi-perfil");
   await expect(nativePage.getByRole("heading", { name: "Mi perfil", exact: true })).toBeVisible();
   await db.query("update cueva_private.access_state set ready=false where user_id=$1", [student.id]);
+  assert.equal((await native.request.post(origin + "/api/acceso/sesion", { headers: { origin } })).status(), 403);
   await openLogin(nativePage, "/");
   await nativePage.goto(origin + "/mi-perfil");
   await expect(nativePage.getByRole("heading", { name: "Acceso restringido" })).toBeVisible();

@@ -77,6 +77,26 @@ revisión. La lectura del alumno sigue respetando el retiro y el servidor
 rechaza guardados anteriores. La interfaz de administración anterior puede
 mostrar estados históricos porque precede a la consulta de rutina activa.
 
+## Eliminación desde listados y retiro de plantillas
+
+El listado de rutinas usa el mismo retiro con revisión y publicación activa que
+el editor. Una falla al leer ese estado deja disponible Reintentar y oculta la
+acción de eliminación hasta recuperar el estado.
+
+El retiro de una plantilla exige su revisión guardada. En la misma transacción
+se registra su identificador retirado y se eliminan la fila y su documento de
+texto. El guardado usa el mismo bloqueo y rechaza ese identificador, incluso
+si el cliente antiguo intenta guardar con revisión cero. Copiar una plantilla
+crea contenido independiente, que permanece en la rutina del alumno. El
+selector consulta las plantillas vigentes al abrir y comprueba la selección
+antes de copiarla, incluso si el selector quedó abierto en otra pestaña.
+
+Verificar primero la migración de retiro de rutinas de #116. Aplicar después
+`20261204130845_cueva_retire_routine_templates.sql`, comprobar el acceso de
+administración, las plantillas existentes y la denegación a alumno y visitante.
+Publicar el código después de verificar la RPC nueva. En una reversión del
+código, mantener la migración y el registro de plantillas retiradas.
+
 ## Editor y recuperación
 
 El editor mantiene texto local y base confirmada por separado. Permite solo un

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { routineReadIsConsistent } from "@/lib/routines/request";
 import { studentAdmin } from "@/lib/students/server";
 import { NoteEditor } from "@/components/routines/note-editor";
+import { RetryRoutineLoad, RoutineRemoval } from "@/components/routines/routine-removal";
 import { RoutineShell } from "@/components/routines/routine-shell";
 import { uuid, type Template } from "@/lib/routines/types";
 import "../rutinas.css";
@@ -30,7 +31,7 @@ export default async function Templates({ searchParams }: { searchParams: Promis
   return <RoutineShell email={user?.email ?? "Cuenta de CUEVA"}>
     <div className="billing-page routine-admin-page">
     <header className="billing-row billing-header">
-      <div><h1>Plantillas de rutinas</h1></div>
+      <div><h1 id="routine-templates-heading" tabIndex={-1}>Plantillas de rutinas</h1></div>
       <nav className="billing-actions billing-header-actions" aria-label="Navegación de plantillas">
         <Link className="billing-action" href={id || params.nueva ? "/rutinas/plantillas" : "/rutinas"}>
           {id || params.nueva ? "Volver a Plantillas" : "Volver a Rutinas"}
@@ -39,13 +40,17 @@ export default async function Templates({ searchParams }: { searchParams: Promis
         {!id && !params.nueva && <Link className="billing-action billing-primary" href="/rutinas/plantillas?nueva=1">Nueva plantilla</Link>}
       </nav>
     </header>
-    {result.error || textResult?.error || (id && !routineReadIsConsistent(selected?.revision, textResult?.data?.revision)) ? <p role="alert">No pudimos cargar las plantillas. Intentá nuevamente.</p> : params.nueva ? <NoteEditor id={randomUUID()} initial={{ title: "", content: "", revision: 0 }} template/>
+    {result.error || textResult?.error || (id && !routineReadIsConsistent(selected?.revision, textResult?.data?.revision)) ? <div className="billing-actions"><p role="alert">No pudimos cargar las plantillas.</p><RetryRoutineLoad/></div> : params.nueva ? <NoteEditor id={randomUUID()} initial={{ title: "", content: "", revision: 0 }} template/>
       : id ? selected ? <NoteEditor key={id} id={id} initial={selectedInitial!} template/> : <p>No se encontró la plantilla.</p>
       : <section className="billing-panel">
         {!result.data?.length ? <p>Todavía no hay plantillas.</p> : <ul className="routine-roster">
           {result.data.slice(0, 100).map(row => <li className="billing-row routine-roster-item" key={row.id}>
             <strong>{row.title}</strong>
-            <Link className="billing-action" href={`/rutinas/plantillas?id=${row.id}`}>Abrir plantilla</Link>
+            <div className="billing-actions">
+              <Link className="billing-action" href={`/rutinas/plantillas?id=${row.id}`}>Abrir plantilla</Link>
+              <RoutineRemoval listHeading="routine-templates-heading"
+                target={{ kind: "template", id: row.id, name: row.title, revision: row.revision }}/>
+            </div>
           </li>)}
         </ul>}
         {(page > 0 || (result.data?.length ?? 0) > 100) && <nav className="billing-actions" aria-label="Páginas de plantillas">

@@ -40,6 +40,7 @@ test.beforeEach(async ({ context }) => {
   fixture.events.length = 0;
   fixture.setLoadError(false);
   fixture.setSaveError(false);
+  fixture.setRoutineStateError(false);
   fixture.rows.set(longId, { id: longId, first_name: firstName, last_name: lastName, email: longEmail, joined_on: "2026-01-12", dni: null, active: true });
   fixture.rows.set(shortId, { id: shortId, first_name: "Bruno", last_name: "Prueba", email: "bruno@example.test", joined_on: "2026-02-13", dni: "81234567", active: false });
   await signIn(context, origin);
@@ -405,13 +406,10 @@ test("el autoguardado no mueve el control durante un clic", async ({ page }) => 
   for (const exercise of ["Sentadilla", "Press militar"]) await picker.getByRole("checkbox", { name: exercise, exact: true }).check();
   await picker.getByRole("button", { name: "Agregar 2 ejercicios", exact: true }).click();
   await expect.poll(() => Boolean(releaseSave)).toBe(true);
+  await expect(editor.getByText("Guardando…", { exact: true })).toBeVisible();
   // Keep the viewport at the top so scroll anchoring cannot compensate for
   // controls moving when the save-actions row is removed above the builder.
   await page.evaluate(() => window.scrollTo(0, 0));
-  await expect(editor.getByText("Guardando…", { exact: true })).toBeVisible();
-  // The interpreter review now precedes the builder, so bring the control into
-  // view explicitly before measuring whether the pending save moves it.
-  await addDay.scrollIntoViewIfNeeded();
   await expect(addDay).toBeInViewport();
   const point = await addDay.boundingBox();
   expect(point).not.toBeNull();
@@ -448,6 +446,19 @@ test("aplicar una plantilla confirma antes de reemplazar un borrador solo de tex
   });
   await editor.getByRole("button", { name: "Copiar al borrador" }).click();
   await expect(textarea).toHaveValue("Rutina personalizada que no debe perderse");
+});
+
+test("el listado de rutinas permite reintentar la carga del estado", async ({ page }) => {
+  fixture.draftStudentIds.add(longId);
+  fixture.setRoutineStateError(true);
+  await page.goto(`${origin}/rutinas`);
+  const stateError = page.getByRole("region", { name: "Alumnos" }).getByRole("alert");
+  await expect(stateError).toHaveText("No pudimos cargar el estado de las rutinas.");
+  await expect(page.getByRole("button", { name: "Eliminar rutina", exact: true })).toHaveCount(0);
+  fixture.setRoutineStateError(false);
+  await page.getByRole("button", { name: "Reintentar", exact: true }).click();
+  await expect(stateError).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Eliminar rutina", exact: true })).toBeVisible();
 });
 
 test("reintentar un guardado cuya respuesta se perdió reutiliza la misma operación", async ({ page }) => {
@@ -704,7 +715,6 @@ test("UX-002 combina estado, cuota, rutina y acceso con datos reales del contrat
   await page.goto(`${origin}/alumnos?cuota=pending`);
   await expect(page.getByRole("heading", { name: "No hay coincidencias con los filtros" })).toBeVisible();
 });
-
 
 test("el intérprete convierte coincidencias del catálogo en menciones en texto libre", async ({ page }) => {
   await page.route(/\/api\/ejercicios\?offset=0$/, route => route.fulfill({

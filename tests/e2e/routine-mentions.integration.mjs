@@ -7,6 +7,7 @@ import { createServerClient } from "@supabase/ssr";
 import pg from "pg";
 import { verifyLegacyExerciseContract } from "./exercise-legacy-contract.mjs";
 import { verifyRoutineRetirement } from "./routine-retirement.integration.mjs";
+import { verifyTemplateRemoval } from "./routine-template-removal.integration.mjs";
 
 const { API_URL, DB_URL, ANON_KEY, CUEVA_SERVICE_KEY } = process.env;
 const origin = process.env.CUEVA_PRODUCT_ORIGIN ?? "http://127.0.0.1:3000";
@@ -578,6 +579,7 @@ try {
   await expect(adminHistoricalLogger.locator(".student-workout-audit")).toContainText(admin.email);
   console.log("PASS: authenticated text mention preview, per-exercise workout summaries, floating logger layout, history reuse/deletion and three-entry limit, UUID exercise selection, time tracking, inline video playback, keyboard dismissal, historical-mode admin edits and audit.");
   await verifyRoutineRetirement({ db, origin, page, pupil, admin, learner, studentId, exerciseId });
+  await verifyTemplateRemoval({ db, origin, page, pupil, admin, learner });
 } finally {
   await browser?.close();
   // Immutable synthetic publications are removed with this disposable stack.

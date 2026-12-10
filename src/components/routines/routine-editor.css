@@ -12,26 +12,6 @@
 .routine-editor-compact .routine-actions { gap: 6px; margin-block: 8px 0; }
 .routine-editor-compact button.routine-primary { background: #4c46c9; border-color: #4c46c9; font-weight: 650; }
 .routine-editor-compact .routine-editor-heading .billing-actions { justify-content: flex-end; }
-.routine-editor-compact button.routine-danger {
-  color: var(--dash-text);
-  background: var(--dash-panel);
-  border-color: #bd6169;
-  min-height: 44px;
-}
-.routine-editor-compact button.routine-danger:not(:disabled):hover { border-color: var(--dash-text); background: var(--dash-panel-alt); }
-.routine-delete-dialog {
-  width: min(32rem, calc(100% - 1.5rem));
-  max-height: calc(100dvh - 1.5rem);
-  padding: clamp(1rem, 4vw, 1.5rem);
-  border: 1px solid var(--dash-border);
-  border-radius: 14px;
-  color: var(--dash-text);
-  background: var(--dash-panel);
-}
-.routine-delete-dialog::backdrop { background: rgb(0 0 0 / 65%); }
-.routine-delete-dialog[open] { display: grid; gap: 1rem; }
-.routine-delete-dialog p { line-height: 1.5; }
-.routine-delete-dialog [role="alert"] { border-inline-start: 3px solid #bd6169; padding-inline-start: .75rem; }
 .routine-editor-compact :is(button, summary, input, select, a):focus-visible {
   outline: 2px solid var(--dash-accent);
   outline-offset: 2px;
@@ -516,7 +496,6 @@
     min-height: 32px;
   }
 }
-
 
 
 .routine-interpreter-panel {

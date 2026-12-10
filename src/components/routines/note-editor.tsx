@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { RoutineRemoval } from "@/components/routines/routine-removal";
 import { PlanBuilder } from "@/components/routines/plan-builder";
 import { routineMentionsKey } from "@/lib/routines/mentions";
 import { TextRoutineEditor } from "@/components/routines/text-routine-editor";
@@ -37,25 +38,19 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
   const [published, setPublished] = useState(publication);
   const [publishing, setPublishing] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState("");
+  const [templateRemoved, setTemplateRemoved] = useState(false);
   const [selected, setSelected] = useState("");
   const [availableTemplates, setAvailableTemplates] = useState(templates);
   const [interpreterSource, setInterpreterSource] = useState("");
   const [moreTemplates, setMoreTemplates] = useState(templates.length === 200);
   const [loadingTemplates, setLoadingTemplates] = useState(false);
+  const [templateLoadError, setTemplateLoadError] = useState("");
+  const templateRequestActive = useRef(false);
   const current = useRef(local);
   const busy = useRef(false);
   const saveAttempt = useRef<{ revision: number; snapshot: Note; operation: string } | null>(null);
   const publishAttempt = useRef<{ revision: number; operation: string } | null>(null);
-  const deleteAttempt = useRef<{ revision: number; publication: string | null; operation: string } | null>(null);
-  const deleteDialog = useRef<HTMLDialogElement>(null);
-  const deleteTrigger = useRef<HTMLButtonElement>(null);
-  const cancelDelete = useRef<HTMLButtonElement>(null);
   const editorHeading = useRef<HTMLHeadingElement>(null);
-  const deletionConfirmed = useRef(false);
-  const deleteTitle = useId();
-  const deleteDescription = useId();
   const labels: Record<Status, string> = { clean: "Sin cambios", dirty: "Cambios pendientes de guardar", saving: "Guardando…", saved: "Borrador guardado", error: "Error de guardado", conflict: "Conflicto entre versiones" };
   const unsaved = !same(local, saved);
   const hasUnpublishedChanges = local.content !== (published?.content ?? "")
@@ -73,7 +68,7 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
   }
 
   async function save() {
-    if (busy.current || deleteDialog.current?.open || status === "conflict" || same(current.current, saved)) return;
+    if (busy.current || status === "conflict" || same(current.current, saved)) return;
     if (template && !current.current.title?.trim()) { setStatus("error"); setMessage("Escribí un título para guardar la plantilla."); return; }
     busy.current = true;
     // Keep the exact snapshot, base revision and operation ID across ambiguous
@@ -93,6 +88,7 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
       const result = await response.json();
       if (!response.ok) {
         if (result.conflict || response.status < 500) saveAttempt.current = null;
+        if (result.retired) setRemote(null);
         setStatus(result.conflict ? "conflict" : "error"); setMessage(result.message); return;
       }
       saveAttempt.current = null;
@@ -141,6 +137,12 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
       const response = await fetch(`/api/rutinas?id=${id}&kind=${template ? "template" : "draft"}`, { cache: "no-store", signal: AbortSignal.timeout(15000) });
       const result = await response.json();
       if (!response.ok) { setMessage(result.message); return; }
+      if (template && saved.revision > 0 && result.note.revision === 0) {
+        setRemote(null);
+        setStatus("conflict");
+        setMessage("Esta plantilla fue eliminada. Volvé a Plantillas para empezar otra.");
+        return;
+      }
       if (!template && (result.note.retiredRevision ?? 0) > saved.revision) {
         setRemote(null);
         setStatus("conflict");
@@ -166,60 +168,79 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
     finally { busy.current = false; setPublishing(false); }
   }
 
-  async function retire() {
-    if (busy.current || !deleteDialog.current?.open) return;
-    busy.current = true;
-    setDeleting(true);
-    setDeleteError("");
-    const publicationId = published?.id ?? null;
-    if (deleteAttempt.current?.revision !== saved.revision || deleteAttempt.current.publication !== publicationId) {
-      deleteAttempt.current = { revision: saved.revision, publication: publicationId, operation: crypto.randomUUID() };
-    }
-    try {
-      const response = await fetch("/api/rutinas", {
-        method: "DELETE", signal: AbortSignal.timeout(15000),
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, ...deleteAttempt.current }),
-      });
-      const result = await response.json();
-      if (!response.ok || !Number.isInteger(result.revision) || result.revision <= saved.revision) {
-        setDeleteError(result.message || "No pudimos confirmar la eliminación. Podés reintentar.");
-        return;
-      }
-      const blank: Note = { content: "", revision: result.revision, retiredRevision: result.revision,
-        plan: null, format: "blocks", text_content: "", mentions: [] };
-      current.current = blank;
-      setLocal(blank);
-      setSaved(blank);
-      setPublished(null);
-      setRemote(null);
-      setSelected("");
-      saveAttempt.current = null;
-      publishAttempt.current = null;
-      deleteAttempt.current = null;
+  function removed(revision: number) {
+    if (template) {
+      setTemplateRemoved(true);
       setStatus("clean");
-      setMessage("Rutina eliminada. Podés crear una nueva desde este editor.");
-      deletionConfirmed.current = true;
-      deleteDialog.current.close();
+      router.replace("/rutinas/plantillas");
       router.refresh();
-    } catch {
-      setDeleteError("No pudimos confirmar la eliminación. Tu editor sigue abierto. Podés reintentar.");
-    } finally {
-      busy.current = false;
-      setDeleting(false);
+      return;
     }
+    const blank: Note = { content: "", revision, retiredRevision: revision,
+      plan: null, format: "blocks", text_content: "", mentions: [] };
+    current.current = blank;
+    setLocal(blank);
+    setSaved(blank);
+    setPublished(null);
+    setRemote(null);
+    setSelected("");
+    saveAttempt.current = null;
+    publishAttempt.current = null;
+    setStatus("clean");
+    setMessage("Rutina eliminada. Podés crear una nueva desde este editor.");
+    editorHeading.current?.focus();
+    router.refresh();
   }
 
-  function applyTemplate() {
-    const chosen = availableTemplates.find(item => item.id === selected);
-    if (!chosen || publishing || status === "conflict") return;
-    if ((local.content || local.plan || (local.text_content ?? "").trim() || (local.mentions?.length ?? 0) > 0) && !window.confirm("¿Reemplazar el contenido del borrador con esta plantilla? La publicación actual se conserva.")) return;
-    edit({ ...local, content: chosen.content, plan: chosen.plan ? copyPlan(chosen.plan) : null, format: chosen.format ?? "blocks", text_content: chosen.text_content ?? "", mentions: chosen.mentions ?? [] });
-    if (templatePicker.current) {
-      templatePicker.current.open = false;
-      templatePicker.current.querySelector("summary")?.focus();
-    }
+  async function loadTemplates(offset: number) {
+    if (templateRequestActive.current) return;
+    templateRequestActive.current = true;
+    setLoadingTemplates(true);
+    setTemplateLoadError("");
+    try {
+      const response = await fetch(`/api/rutinas?templates=1&offset=${offset}`, { cache: "no-store", signal: AbortSignal.timeout(15000) });
+      const result = await response.json();
+      if (!response.ok) { setTemplateLoadError(result.message); return; }
+      const received: Template[] = result.templates;
+      setAvailableTemplates(previous => offset ? [...new Map([...previous, ...received].map(item => [item.id, item])).values()] : received);
+      setMoreTemplates(result.more);
+      if (!offset) setSelected(previous => received.some(item => item.id === previous) ? previous : "");
+    } catch { setTemplateLoadError("No pudimos cargar las plantillas."); }
+    finally { templateRequestActive.current = false; setLoadingTemplates(false); }
   }
+
+  async function applyTemplate() {
+    const chosen = availableTemplates.find(item => item.id === selected);
+    if (!chosen || templateRequestActive.current || templateLoadError || publishing || status === "conflict") return;
+    templateRequestActive.current = true;
+    setLoadingTemplates(true);
+    try {
+      const response = await fetch(`/api/rutinas?id=${chosen.id}&kind=template`, { cache: "no-store", signal: AbortSignal.timeout(15000) });
+      const result = await response.json();
+      if (!response.ok) { setTemplateLoadError(result.message); return; }
+      if (result.note.revision !== chosen.revision) {
+        setSelected("");
+        setTemplateLoadError("La plantilla cambió o fue eliminada. Actualizá la lista de plantillas.");
+        return;
+      }
+      const draft = current.current;
+      if ((draft.content || draft.plan || (draft.text_content ?? "").trim() || (draft.mentions?.length ?? 0) > 0)
+        && !window.confirm("¿Reemplazar el contenido del borrador con esta plantilla? La publicación actual se conserva.")) return;
+      edit({ ...draft, content: chosen.content, plan: chosen.plan ? copyPlan(chosen.plan) : null, format: chosen.format ?? "blocks", text_content: chosen.text_content ?? "", mentions: chosen.mentions ?? [] });
+      if (templatePicker.current) {
+        templatePicker.current.open = false;
+        templatePicker.current.querySelector("summary")?.focus();
+      }
+    } catch { setTemplateLoadError("No pudimos comprobar que la plantilla siga disponible."); }
+    finally { templateRequestActive.current = false; setLoadingTemplates(false); }
+  }
+
+  if (templateRemoved) return <p role="status">Plantilla eliminada.</p>;
+
+  const removalTarget = template ? saved.revision > 0 && saved.title
+    ? { kind: "template" as const, id, revision: saved.revision, name: saved.title } : null
+    : studentName && (published || saved.revision > (saved.retiredRevision ?? 0))
+      ? { kind: "routine" as const, id, revision: saved.revision, name: studentName, publication: published?.id ?? null } : null;
 
   return <section className="routine-editor routine-editor-compact" aria-label={template ? "Editor de plantilla" : "Editor de rutina"}>
     <header className="routine-editor-heading">
@@ -227,38 +248,20 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
         <h2 ref={editorHeading} tabIndex={-1}>{template ? "Plantilla de rutina" : "Rutina del alumno"}</h2>
         <span role="status">{labels[status]}</span>
       </div>
-      {!template && <div className="billing-actions">
-        <button className="routine-primary" type="button" disabled={unsaved || !["clean", "saved"].includes(status) || publishing || !saved.revision || ((saved.format ?? "blocks") === "text" ? !(saved.text_content ?? "").trim() : !saved.content.trim() && !hasExercises(saved.plan)) || !hasUnpublishedChanges} onClick={() => void publish()}>{publishing ? "Publicando…" : "Publicar rutina"}</button>
-        {studentName && (published || saved.revision > (saved.retiredRevision ?? 0)) && <button ref={deleteTrigger}
-          className="routine-danger" type="button" aria-haspopup="dialog" disabled={publishing || status === "saving"}
-          onClick={() => {
-            if (busy.current) return;
-            setDeleteError("");
+      {(!template || removalTarget) && <div className="billing-actions">
+        {!template && <button className="routine-primary" type="button" disabled={unsaved || !["clean", "saved"].includes(status) || publishing || !saved.revision || ((saved.format ?? "blocks") === "text" ? !(saved.text_content ?? "").trim() : !saved.content.trim() && !hasExercises(saved.plan)) || !hasUnpublishedChanges} onClick={() => void publish()}>{publishing ? "Publicando…" : "Publicar rutina"}</button>}
+        {removalTarget && <RoutineRemoval target={removalTarget} disabled={publishing || status === "saving"}
+          beforeOpen={() => {
+            if (busy.current) return false;
+            busy.current = true;
             setConfirmingDelete(true);
-            deleteDialog.current?.showModal();
-            cancelDelete.current?.focus();
-          }}>Eliminar rutina</button>}
+            return true;
+          }} onClose={() => {
+            busy.current = false;
+            setConfirmingDelete(false);
+          }} onRemoved={removed}/>}
       </div>}
     </header>
-    {studentName && <dialog ref={deleteDialog} className="routine-delete-dialog" aria-labelledby={deleteTitle}
-      aria-describedby={deleteDescription} onCancel={event => { if (busy.current) event.preventDefault(); }}
-      onClose={() => {
-        setConfirmingDelete(false);
-        if (deletionConfirmed.current) editorHeading.current?.focus();
-        else deleteTrigger.current?.focus();
-        deletionConfirmed.current = false;
-      }}>
-      <h2 id={deleteTitle}>Eliminar rutina de {studentName}</h2>
-      <p id={deleteDescription}>Se eliminará el borrador. {published && "La versión publicada dejará de estar disponible en Mi rutina."}</p>
-      {deleteError && <p role="alert">{deleteError}</p>}
-      <div className="billing-actions">
-        <button ref={cancelDelete} className="billing-action" type="button" disabled={deleting}
-          onClick={() => deleteDialog.current?.close()}>Cancelar</button>
-        <button className="routine-danger" type="button" disabled={deleting} onClick={() => void retire()}>
-          {deleting ? "Eliminando…" : "Eliminar rutina"}
-        </button>
-      </div>
-    </dialog>}
     {!template && <>
       <p className="routine-publication-state" role="status">{published
         ? hasUnpublishedChanges ? "Cambios sin publicar. El alumno sigue viendo la versión anterior." : "Rutina publicada."
@@ -278,17 +281,17 @@ export function NoteEditor({ id, initial, template = false, templates = [], publ
             ? <RoutineTextPreview value={published.text_content ?? ""} mentions={published.mentions ?? []} exerciseTrackingModes={exerciseTrackingModes} {...(workoutStudentId ? { studentId: workoutStudentId } : {})} />
             : <><PlanView plan={published.plan} {...(workoutStudentId ? { studentId: workoutStudentId } : {})} />{published.content && <pre>{published.content}</pre>}</>}
         </details>}
-        <details className="routine-template-picker" ref={templatePicker}>
+        <details className="routine-template-picker" ref={templatePicker} onToggle={event => {
+          if (event.currentTarget.open) void loadTemplates(0);
+        }}>
           <summary className="billing-action">Usar plantilla</summary>
-          {availableTemplates.length ? <><label htmlFor="routine-template">Plantilla</label><select id="routine-template" value={selected} onChange={event => setSelected(event.target.value)}><option value="">Elegí una plantilla</option>{availableTemplates.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select><button type="button" disabled={!selected || publishing || status === "conflict"} onClick={applyTemplate}>Copiar al borrador</button></> : <p>Todavía no hay plantillas.</p>}{moreTemplates && <button type="button" disabled={loadingTemplates} onClick={async () => {
-  setLoadingTemplates(true);
-  try {
-    const response = await fetch(`/api/rutinas?templates=1&offset=${availableTemplates.length}`, { cache: "no-store", signal: AbortSignal.timeout(15000) });
-    const result = await response.json();
-    if (!response.ok) { setMessage(result.message); return; }
-    setAvailableTemplates(previous => [...new Map([...previous, ...result.templates].map((t: Template) => [t.id, t])).values()]); setMoreTemplates(result.more);
-  } catch { setMessage("No pudimos cargar más plantillas. Tu borrador se conserva."); } finally { setLoadingTemplates(false); }
-}}>Mostrar más plantillas</button>}<a className="billing-action" href="/rutinas/plantillas">Gestionar plantillas</a>
+          {loadingTemplates && <p role="status">Cargando plantillas…</p>}
+          {templateLoadError ? <><p role="alert">{templateLoadError}</p><button type="button" onClick={() => void loadTemplates(0)}>Reintentar</button></>
+            : availableTemplates.length ? <><label htmlFor="routine-template">Plantilla</label><select id="routine-template" disabled={loadingTemplates} value={selected} onChange={event => setSelected(event.target.value)}><option value="">Elegí una plantilla</option>{availableTemplates.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select><button type="button" disabled={!selected || loadingTemplates || publishing || status === "conflict"} onClick={() => void applyTemplate()}>Copiar al borrador</button></>
+              : !loadingTemplates && <p>Todavía no hay plantillas.</p>}
+          {moreTemplates && !templateLoadError && <button type="button" disabled={loadingTemplates}
+            onClick={() => void loadTemplates(availableTemplates.length)}>Mostrar más plantillas</button>}
+          <a className="billing-action" href="/rutinas/plantillas">Gestionar plantillas</a>
         </details>
       </div>
     </>}

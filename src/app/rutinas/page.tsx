@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { RoutineShell } from "@/components/routines/routine-shell";
+import { RetryRoutineLoad, RoutineRemoval } from "@/components/routines/routine-removal";
 import { readRoutineStates } from "@/lib/routines/active";
 import { studentSearchFilter } from "@/lib/students/search";
 import { studentAdmin } from "@/lib/students/server";
@@ -56,14 +57,14 @@ export default async function Routines({ searchParams }: { searchParams: Promise
         </nav>
       </header>
       <section className="billing-panel billing-student-search" aria-labelledby="routine-search">
-        <h2 id="routine-search">Alumnos</h2>
+        <h2 id="routine-search" tabIndex={-1}>Alumnos</h2>
         <form action="/rutinas" className="billing-search">
           {choosing && <input type="hidden" name="nueva" value="1"/>}
           <label>Buscar alumno<input name="q" type="search" defaultValue={q} maxLength={100}/></label>
           <button className={choosing ? "billing-action billing-primary" : "billing-action"}>Buscar</button>
         </form>
-        {result.error ? <p role="alert">No pudimos cargar los alumnos. Volvé a intentar.</p> : <>
-          {active.error && <p role="status">El estado de las rutinas no está disponible.</p>}
+        {result.error ? <div className="billing-actions"><p role="alert">No pudimos cargar los alumnos.</p><RetryRoutineLoad/></div> : <>
+          {active.error && <div className="billing-actions"><p role="alert">No pudimos cargar el estado de las rutinas.</p><RetryRoutineLoad/></div>}
           {rows.length ? <ul className="routine-roster">
             {rows.map(row => {
               const state = states.get(row.id);
@@ -74,9 +75,14 @@ export default async function Routines({ searchParams }: { searchParams: Promise
                   <strong>{row.first_name} {row.last_name}</strong>
                   <p>{routineLabels[status]}{!row.active && " · Ficha inactiva"}</p>
                 </div>
-                <Link className="billing-action" href={`/rutinas?alumno=${row.id}`}>
-                  {status === "missing" ? "Crear rutina" : "Abrir rutina"}
-                </Link>
+                <div className="billing-actions">
+                  <Link className="billing-action" href={`/rutinas?alumno=${row.id}`}>
+                    {status === "missing" ? "Crear rutina" : "Abrir rutina"}
+                  </Link>
+                  {state && (status === "draft" || status === "published") && <RoutineRemoval listHeading="routine-search"
+                    target={{ kind: "routine", id: row.id, name: `${row.first_name} ${row.last_name}`,
+                      revision: state.draft_revision, publication: state.publication_id }}/>}
+                </div>
               </li>;
             })}
           </ul> : <p>{q ? "No encontramos alumnos para tu búsqueda." : "Todavía no hay alumnos para mostrar."}</p>}

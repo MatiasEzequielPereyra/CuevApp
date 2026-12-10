@@ -256,6 +256,18 @@ jobs:
             node tests/e2e/membership-renewal.integration.mjs | tee "$MIGRATION_EVIDENCE/membership-renewal.txt"
           fi
 
+      - name: Verify first deadline notifications with isolated Auth and test transports
+        if: matrix.path == 'fresh'
+        run: |
+          supabase --workdir "$SUPABASE_TEST_DIR" db reset --local --no-seed > "$MIGRATION_EVIDENCE/first-due-reset.txt" 2>&1
+          eval "$(supabase --workdir "$SUPABASE_TEST_DIR" status -o env)"
+          export API_URL="${API_URL:-${SUPABASE_URL:-http://127.0.0.1:54321}}"
+          export ANON_KEY="${ANON_KEY:-${SUPABASE_ANON_KEY:-${PUBLISHABLE_KEY:-${SUPABASE_PUBLISHABLE_KEY:-}}}}"
+          export CUEVA_SERVICE_KEY="${SERVICE_ROLE_KEY-${SUPABASE_SERVICE_ROLE_KEY-${SECRET_KEY-${SUPABASE_SECRET_KEY-}}}}"
+          export DB_URL="${DB_URL:-postgresql://postgres:postgres@127.0.0.1:$DB_PORT/postgres}"
+          CUEVA_PRODUCT_AUTH_LOCAL=1 node --experimental-strip-types tests/e2e/first-due-reminders.integration.mjs \
+            | tee "$MIGRATION_EVIDENCE/first-due-reminders.txt"
+
       - name: Upload migration evidence
         if: always()
         uses: actions/upload-artifact@v4

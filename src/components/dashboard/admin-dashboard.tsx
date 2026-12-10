@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { SessionRefresh } from "@/components/access/session-refresh";
 import type { RenewalMetrics } from "@/lib/payments/membership";
 import { AdminProfileMenu } from "./admin-profile-menu";
 import "./admin-home.css";
@@ -46,6 +47,7 @@ export function AdminShell({ displayName, email, role, logo, accountActions, act
   const panelLink = isHome ? "#inicio" : "/cuenta";
   const accountLink = "/mi-cuenta";
   return <div className={isHome ? "dashboard dash-home" : isAccount ? "dashboard dash-personal" : "dashboard"} id="inicio">
+    <SessionRefresh />
     <a className="skip-link" href="#panel" tabIndex={0}>Saltar al contenido</a>
     <aside className="dash-sidebar" aria-label="Barra lateral">
       <a href={panelLink} className="dash-brand" aria-label="CUEVA, inicio">{logo}<span>CUEVA <small>GESTIÓN DE GIMNASIO</small></span></a>
