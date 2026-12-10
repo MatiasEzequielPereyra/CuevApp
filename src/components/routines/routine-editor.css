@@ -555,3 +555,28 @@
 }
 .routine-voice-input p { margin: 0; color: var(--dash-muted); font-size: .875rem; }
 .routine-voice-input [role="alert"] { color: var(--dash-danger, #b42318); }
+
+.routine-text-editor-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+.routine-text-editor-heading label { margin: 0; }
+.routine-text-editor-heading button {
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.routine-text-editor-heading [role="status"] {
+  color: var(--dash-accent);
+  font-size: .875rem;
+  font-weight: 650;
+}
+.routine-text-editor > [role="alert"] {
+  margin: 0;
+  color: var(--dash-danger, #b42318);
+  font-size: .875rem;
+}
