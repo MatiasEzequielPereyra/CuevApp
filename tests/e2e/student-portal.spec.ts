@@ -161,17 +161,17 @@ test("la navegación mantiene cuatro secciones y mueve la cuenta al icono superi
   await expect(page.locator(".student-account-popover")).toBeHidden();
 });
 
-test("el contador completo de Avisos queda separado de la etiqueta y las acciones vecinas", async ({ page }) => {
+test("Avisos muestra hasta 50 en la burbuja y conserva el total accesible", async ({ page }) => {
   const css = readFileSync("src/app/globals.css", "utf8");
   for (const width of [320, 1440]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const unread of [100, 1000]) {
+    for (const unread of [50, 100, 1000]) {
       const markup = renderToStaticMarkup(React.createElement(shell.StudentShell, { unread }));
       await page.setContent(`<!doctype html><html lang="es-AR"><head><style>${css}</style></head><body>${markup}</body></html>`);
       const nav = page.getByRole("navigation", { name: "Navegación del alumno" });
       const link = nav.getByRole("link", { name: `Avisos, ${unread} sin leer` });
       const badge = link.locator(".student-nav-unread");
-      await expect(badge).toHaveText(String(unread));
+      await expect(badge).toHaveText("50");
       const [bubble, label, hitArea, home, profile] = await Promise.all([
         badge.boundingBox(), link.getByText("Avisos", { exact: true }).boundingBox(), link.boundingBox(),
         nav.getByRole("link", { name: "Inicio" }).boundingBox(),

@@ -44,7 +44,7 @@ export function StudentShell({ children, active = "cuenta", unread = null }: { c
                 <span className="student-nav-icon">
                   <StudentIcon name={item.icon} />
                   {item.section === "notificaciones" && unread !== null && unread > 0 && (
-                    <span className="student-nav-unread" aria-hidden="true">{unread}</span>
+                    <span className="student-nav-unread" aria-hidden="true">{Math.min(unread, 50)}</span>
                   )}
                 </span>
                 {item.section === "cuenta" && (

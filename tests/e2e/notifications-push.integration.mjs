@@ -114,7 +114,7 @@ async function exerciseInbox(ownerCookies, otherCookies) {
     async function assertCount(page, count) {
       await expect(bell(page)).toHaveAccessibleName(`Avisos, ${count} sin leer`);
       if (count === 0) await expect(badge(page)).toHaveCount(0);
-      else await expect(badge(page)).toHaveText(String(count));
+      else await expect(badge(page)).toHaveText(String(Math.min(count, 50)));
     }
     await otherPage.goto(`${origin}/notificaciones`);
     await expect(otherPage.getByText("Todavía no tenés avisos internos.")).toBeVisible();
@@ -195,7 +195,7 @@ async function exerciseInbox(ownerCookies, otherCookies) {
         }
       }
     }
-    console.log("PASS: badge 0/1/50/51, count independent of inbox limit, failed read unchanged, confirmed read reflected in inbox and home, restored app, two students, 320/1440 light/dark.");
+    console.log("PASS: unread totals 0/1/50/51, visible badge capped at 50, count independent of inbox limit, failed read unchanged, confirmed read reflected in inbox and home, restored app, two students, 320/1440 light/dark.");
   } finally {
     await browser.close();
   }
