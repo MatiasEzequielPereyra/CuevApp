@@ -174,7 +174,7 @@ export function TextRoutineEditor({ value, mentions, disabled, onChange, label =
       const transcript = Array.from(event.results).map(result => result[0].transcript).join("").trim();
       const target = dictationRange.current;
       if (!target || !transcript) return;
-      const separator = target.prefix && !/\\s$/.test(target.prefix) ? " " : "";
+      const separator = target.prefix && !/\s$/.test(target.prefix) ? " " : "";
       const next = target.prefix + separator + transcript + target.suffix;
       handleChange(next, (target.prefix + separator + transcript).length);
     };

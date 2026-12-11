@@ -145,6 +145,7 @@ function unresolvedIssues(
         ? `“${exercise.sourceName}” coincide con más de un ejercicio del catálogo.`
         : `“${exercise.sourceName}” no existe en el catálogo.`,
       sourceText: entry.sourceText,
+      ...(!ambiguous ? { exerciseName: exercise.sourceName } : {}),
       ...(ambiguous ? { candidateIds: resolution.candidateIds } : {}),
     }];
   }));
@@ -169,6 +170,11 @@ export function RoutineInterpreterPanel({
   const dictationBase = useRef("");
   const [dictating, setDictating] = useState(false);
   const [voiceError, setVoiceError] = useState("");
+  const [exerciseToCreate, setExerciseToCreate] = useState<string | null>(null);
+  const [newExerciseName, setNewExerciseName] = useState("");
+  const [newExerciseTrackingMode, setNewExerciseTrackingMode] = useState<"weight" | "time">("weight");
+  const [creatingExercise, setCreatingExercise] = useState(false);
+  const [createExerciseError, setCreateExerciseError] = useState("");
 
   useEffect(() => () => {
     recognition.current?.stop();
@@ -333,6 +339,39 @@ export function RoutineInterpreterPanel({
   const unresolvedBlocks = review?.issues.some(issue =>
     issue.code === "missing-exercise" || issue.code === "ambiguous-exercise" || issue.code === "empty-entry") ?? false;
 
+  async function createMissingExercise() {
+    const name = newExerciseName.trim().slice(0, 120);
+    if (!name || disabled || creatingExercise) return;
+    setCreatingExercise(true);
+    setCreateExerciseError("");
+    try {
+      const response = await fetch("/api/ejercicios", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({
+          id: crypto.randomUUID(), name, active: true, revision: 0,
+          description: "", video_url: null, video_path: null,
+          tracking_mode: newExerciseTrackingMode,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.exercise) {
+        throw new Error(response.status === 409
+          ? data.message || "Ya existe un ejercicio similar. Volvé a interpretar para buscarlo."
+          : data.message || "No se pudo crear el ejercicio.");
+      }
+      setExerciseToCreate(null);
+      setNewExerciseName("");
+      setReview(null);
+      await interpret();
+    } catch (cause) {
+      setCreateExerciseError(cause instanceof Error ? cause.message : "No se pudo crear el ejercicio.");
+    } finally {
+      setCreatingExercise(false);
+    }
+  }
+
   function apply() {
     if (!review || applied || disabled) return;
     if (format === "text" && review.text !== null) {
@@ -395,6 +434,31 @@ export function RoutineInterpreterPanel({
         {review.issues.map((issue, index) => <li key={`${issue.code}-${index}`}>
           <strong>{issue.message}</strong>
           <span>{issue.sourceText}</span>
+          {format === "blocks" && issue.code === "missing-exercise" && issue.exerciseName && <>
+            {exerciseToCreate === issue.exerciseName ? <div className="routine-interpreter-create-exercise">
+              <label>Nombre del ejercicio
+                <input value={newExerciseName} maxLength={120} disabled={creatingExercise}
+                  onChange={event => setNewExerciseName(event.target.value)} />
+              </label>
+              <label>Registro
+                <select value={newExerciseTrackingMode} disabled={creatingExercise}
+                  onChange={event => setNewExerciseTrackingMode(event.target.value as "weight" | "time")}>
+                  <option value="weight">Peso (kg)</option>
+                  <option value="time">Tiempo (sin kg)</option>
+                </select>
+              </label>
+              {createExerciseError && <span role="alert">{createExerciseError}</span>}
+              <div className="routine-actions">
+                <button type="button" disabled={creatingExercise || !newExerciseName.trim()}
+                  onClick={() => void createMissingExercise()}>{creatingExercise ? "Creando…" : "Crear ejercicio y reinterpretar"}</button>
+                <button type="button" disabled={creatingExercise} onClick={() => { setExerciseToCreate(null); setCreateExerciseError(""); }}>Cancelar</button>
+              </div>
+            </div> : <button type="button" disabled={disabled || creatingExercise} onClick={() => {
+              setExerciseToCreate(issue.exerciseName!);
+              setNewExerciseName(issue.exerciseName!);
+              setCreateExerciseError("");
+            }}>Crear en el catálogo</button>}
+          </>}
         </li>)}
       </ul>}
       {!!review.recognized.length && <details>

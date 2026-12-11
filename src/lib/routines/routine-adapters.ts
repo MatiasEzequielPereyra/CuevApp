@@ -7,6 +7,7 @@ export type RoutineAdapterIssue = {
   message: string;
   sourceText: string;
   candidateIds?: string[];
+  exerciseName?: string;
 };
 
 export type FreeTextRoutineOutput = {
@@ -125,6 +126,7 @@ export function toBlockRoutineOutput(
             ? `El ejercicio “${exercise.sourceName}” coincide con más de una opción del catálogo.`
             : `El ejercicio “${exercise.sourceName}” no existe en el catálogo.`,
           sourceText: entry.sourceText,
+          ...(!ambiguous ? { exerciseName: exercise.sourceName } : {}),
           ...(ambiguous ? { candidateIds: exercise.resolution.candidateIds } : {}),
         });
       }

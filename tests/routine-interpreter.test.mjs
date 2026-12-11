@@ -399,6 +399,7 @@ test("block adapter refuses to emit a partial plan when an exercise is missing o
     "ambiguous-exercise",
     "missing-exercise",
   ]);
+  assert.equal(output.issues.find(issue => issue.code === "missing-exercise")?.exerciseName, "Ejercicio inventado");
   assert.equal(output.needsCoachReview, true);
   assert.ok(output.preservedText.includes("Press banca barra 3x8"));
   assert.ok(output.preservedText.includes("Ejercicio inventado 4x10"));

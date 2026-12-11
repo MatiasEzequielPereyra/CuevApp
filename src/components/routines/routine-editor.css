@@ -580,3 +580,27 @@
   color: var(--dash-danger, #b42318);
   font-size: .875rem;
 }
+
+.routine-interpreter-create-exercise {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid var(--dash-border);
+  border-radius: 10px;
+  background: var(--dash-bg);
+}
+.routine-interpreter-create-exercise label {
+  display: grid;
+  gap: 4px;
+  font-size: .875rem;
+  font-weight: 600;
+}
+.routine-interpreter-create-exercise input,
+.routine-interpreter-create-exercise select {
+  min-height: 38px;
+  width: 100%;
+}
+.routine-interpreter-create-exercise [role="alert"] {
+  color: var(--dash-danger, #b42318);
+}
