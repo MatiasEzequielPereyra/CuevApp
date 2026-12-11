@@ -93,7 +93,7 @@ export function resolveExerciseReference(
 }
 
 function isDayHeading(line: string): boolean {
-  return /^d[ií]a\s+\d+\b/i.test(line.trim());
+  return /^d[ií]a\s+(?:\d+|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\b/i.test(line.trim());
 }
 
 function isWarmupLine(line: string): boolean {
@@ -109,9 +109,19 @@ function readWarmupContent(line: string): string {
 }
 
 function readSectionHeading(line: string): { label: string; content: string } | null {
-  const match = line.trim().match(/^([A-Z])\s*[.)\-:]\s*(.*)$/i);
-  if (!match) return null;
-  return { label: match[1]!.toUpperCase(), content: match[2]!.trim() };
+  const value = line.trim();
+  const patterns: Array<{ expression: RegExp; label: (match: RegExpMatchArray) => string; content: (match: RegExpMatchArray) => string }> = [
+    { expression: /^([A-Z])\s*[.)\-:]\s*(.*)$/i, label: match => match[1]!.toUpperCase(), content: match => match[2]!.trim() },
+    { expression: /^(\d+)\s*[.)\-:]\s*(.*)$/i, label: match => match[1]!, content: match => match[2]!.trim() },
+    { expression: /^(Bloque\s+(?:[A-Z]|\d+))\s*[.)\-:]?\s*(.*)$/i, label: match => match[1]!.replace(/\s+/g, " "), content: match => match[2]!.trim() },
+    { expression: /^([A-Z]|\d+)\s+(.+)$/i, label: match => match[1]!.toUpperCase(), content: match => match[2]!.trim() },
+    { expression: /^([A-Z]|\d+)$/i, label: match => match[1]!.toUpperCase(), content: () => "" },
+  ];
+  for (const pattern of patterns) {
+    const match = value.match(pattern.expression);
+    if (match) return { label: pattern.label(match), content: pattern.content(match) };
+  }
+  return null;
 }
 
 function parseProgression(line: string): RoutineProgressionLine | null {

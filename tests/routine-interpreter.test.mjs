@@ -526,3 +526,80 @@ test("appends preserved observations with real line breaks and without duplicati
   );
   assert.equal(appendPreservedRoutineNotes("", ["", "  "]), "");
 });
+
+
+test("recognizes numbered and named blocks and spoken day labels", () => {
+  const parsed = parseRoutineStructure([
+    "Día uno",
+    "1. Sentadilla con barra 4x8",
+    "Bloque 2",
+    "Press militar 3x10",
+    "Día 2",
+    "A. Banco plano con barra 4x8",
+  ].join("\\n"));
+
+  assert.equal(parsed.days.length, 2);
+  assert.equal(parsed.days[0].label, "Día uno");
+  assert.equal(parsed.days[0].sections[0].label, "1");
+  assert.equal(parsed.days[0].sections[0].entries[0].raw, "Sentadilla con barra 4x8");
+  assert.equal(parsed.days[0].sections[1].label, "Bloque 2");
+  assert.equal(parsed.days[0].sections[1].entries[0].raw, "Press militar 3x10");
+});
+
+test("splits catalog exercises joined by spoken y and keeps each prescription independent", () => {
+  const pairCatalog = [
+    { id: "squat", name: "Sentadillas con barra" },
+    { id: "bulgarian", name: "Estocadas búlgaras" },
+  ];
+  const ir = parseRoutineIntermediateRepresentation(
+    "Día 1\\nA. Sentadillas con barra 4x4 y estocadas búlgaras 4x10",
+    pairCatalog,
+  );
+  const entry = ir.days[0].sections[0].entries[0];
+
+  assert.equal(entry.exercises.length, 2);
+  assert.deepEqual(entry.exercises.map(exercise => ({
+    name: exercise.sourceName,
+    sets: exercise.prescription.sets,
+    reps: exercise.prescription.reps,
+    id: exercise.resolution.status === "matched" ? exercise.resolution.exerciseId : null,
+  })), [
+    { name: "Sentadillas con barra", sets: 4, reps: 4, id: "squat" },
+    { name: "Estocadas búlgaras", sets: 4, reps: 10, id: "bulgarian" },
+  ]);
+});
+
+test("preserves known exercise recognition when a second spoken exercise is missing", () => {
+  const pairCatalog = [{ id: "squat", name: "Sentadillas con barra" }];
+  const ir = parseRoutineIntermediateRepresentation(
+    "Día 1\\nA. Sentadillas con barra 4x4 y ejercicio nuevo 3x10",
+    pairCatalog,
+  );
+  const exercises = ir.days[0].sections[0].entries[0].exercises;
+
+  assert.equal(exercises.length, 2);
+  assert.equal(exercises[0].resolution.status, "matched");
+  assert.equal(exercises[1].resolution.status, "missing");
+  assert.equal(exercises[1].prescription.sets, 3);
+  assert.equal(exercises[1].prescription.reps, 10);
+});
+
+test("block adapter keeps different rep prescriptions in the same section block when rounds match", () => {
+  const pairCatalog = [
+    { id: "squat", name: "Sentadillas con barra" },
+    { id: "bulgarian", name: "Estocadas búlgaras" },
+  ];
+  const ir = parseRoutineIntermediateRepresentation(
+    "Día 1\\nA. Sentadillas con barra 4x4 y estocadas búlgaras 4x10",
+    pairCatalog,
+  );
+  let nextId = 0;
+  const output = toBlockRoutineOutput(ir, () => `id-${++nextId}`);
+  const block = output.plan?.days[0]?.blocks[0];
+
+  assert.ok(output.plan);
+  assert.equal(output.issues.length, 0);
+  assert.equal(block?.rounds, 4);
+  assert.deepEqual(block?.exercises.map(exercise => exercise.reps), ["4", "10"]);
+  assert.deepEqual(block?.exercises.map(exercise => exercise.exercise_id), ["squat", "bulgarian"]);
+});
