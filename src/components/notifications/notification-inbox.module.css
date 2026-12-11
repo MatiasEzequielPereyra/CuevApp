@@ -18,6 +18,12 @@
   gap: .75rem;
 }
 
+.toolbar {
+  display: grid;
+  justify-items: start;
+  gap: .5rem;
+}
+
 .heading h2 {
   margin: 0;
   font-size: 1.2rem;

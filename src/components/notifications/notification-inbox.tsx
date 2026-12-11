@@ -17,7 +17,7 @@ export function NotificationInbox({ items, unread, owner }: { items: Notificatio
   const router = useRouter();
   const [refreshing, startTransition] = useTransition();
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [message, setMessage] = useState("");
+  const [error, setError] = useState<{ text: string; bulk: boolean } | null>(null);
   const inFlight = useRef(false);
   const through = items?.[0]?.created_at;
   const busy = busyId !== null || refreshing;
@@ -26,7 +26,7 @@ export function NotificationInbox({ items, unread, owner }: { items: Notificatio
     if (inFlight.current || refreshing) return;
     inFlight.current = true;
     setBusyId("id" in update ? update.id : "all");
-    setMessage("");
+    setError(null);
     try {
       const response = await fetch("/api/notifications/inbox", {
         method: "PATCH",
@@ -38,8 +38,11 @@ export function NotificationInbox({ items, unread, owner }: { items: Notificatio
         throw new Error(result?.message ?? "No pudimos actualizar los avisos.");
       }
       startTransition(() => router.refresh());
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "No pudimos actualizar el aviso.");
+    } catch (failure) {
+      setError({
+        text: failure instanceof Error ? failure.message : "No pudimos actualizar los avisos.",
+        bulk: "through" in update,
+      });
     } finally {
       inFlight.current = false;
       setBusyId(null);
@@ -57,6 +60,7 @@ export function NotificationInbox({ items, unread, owner }: { items: Notificatio
           onClick={() => void markRead({ through, owner })}>
           {busyId === "all" ? "Marcando todos…" : "Marcar todos como leídos"}
         </button>
+        {error?.bulk && <p className={styles.message} role="status">{error.text}</p>}
       </div>}
 
       {items === null ? (
@@ -85,7 +89,7 @@ export function NotificationInbox({ items, unread, owner }: { items: Notificatio
           ))}
         </ul>
       )}
-      {message && <p className={styles.message} role="status">{message}</p>}
+      {error && !error.bulk && <p className={styles.message} role="status">{error.text}</p>}
     </section>
   );
 }

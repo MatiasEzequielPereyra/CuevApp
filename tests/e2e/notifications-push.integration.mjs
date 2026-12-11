@@ -222,7 +222,8 @@ async function exerciseInbox(ownerCookies, otherCookies) {
     await reopened.route(inboxPath, route => route.fulfill({ status: 503, json: { message: "No pudimos marcar todos los avisos como leídos." } }), { times: 1 });
     await markAll.focus();
     await reopened.keyboard.press("Enter");
-    await expect(reopened.getByText("No pudimos marcar todos los avisos como leídos.")).toBeVisible();
+    const bulkError = reopened.getByRole("status").filter({ hasText: "No pudimos marcar todos los avisos como leídos." });
+    await expect(bulkError).toBeInViewport({ ratio: 1 });
     await assertCount(reopened, 51);
     assert.equal(await unreadFor(0), 51);
 
