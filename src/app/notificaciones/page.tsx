@@ -34,7 +34,7 @@ export default async function NotificationsPage() {
   return <StudentShell active="notificaciones" unread={unread}>
     <StudentPageHeading title="Notificaciones"><p>Recordatorios y novedades de tu cuenta.</p></StudentPageHeading>
     <div className="student-notifications">
-      <NotificationInbox items={inboxItems} unread={unread} />
+      <NotificationInbox items={inboxItems} unread={unread} owner={user.id} />
       <PushNotificationSettings />
     </div>
   </StudentShell>;
