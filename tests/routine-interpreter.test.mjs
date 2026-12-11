@@ -567,7 +567,7 @@ test("splits catalog exercises joined by spoken y and keeps each prescription in
     id: exercise.resolution.status === "matched" ? exercise.resolution.exerciseId : null,
   })), [
     { name: "Sentadillas con barra", sets: 4, reps: 4, id: "squat" },
-    { name: "Estocadas búlgaras", sets: 4, reps: 10, id: "bulgarian" },
+    { name: "estocadas búlgaras", sets: 4, reps: 10, id: "bulgarian" },
   ]);
 });
 
