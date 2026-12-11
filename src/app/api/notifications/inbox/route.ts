@@ -36,6 +36,16 @@ const handlers = createNotificationInboxHandlers({
     if (error) return "error";
     return data ? "updated" : "not_found";
   },
+  async markAllRead(student, through) {
+    const { auth, userId } = student as StudentContext;
+    // One update covers the full inbox. The displayed cutoff survives a replay.
+    const { error } = await auth.from("cueva_notification_inbox")
+      .update({ read_at: new Date().toISOString() })
+      .eq("user_id", userId)
+      .is("read_at", null)
+      .lte("created_at", through);
+    return error ? "error" : "updated";
+  },
 });
 
 export const PATCH = handlers.PATCH;

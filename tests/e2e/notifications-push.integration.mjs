@@ -30,6 +30,8 @@ const studentIds = [randomUUID(), randomUUID()];
 const userIds = [];
 const [priceId, periodId, reminderId, deliveryId, inboxId] = Array.from({ length: 5 }, () => randomUUID());
 const noticeIds = Array.from({ length: 51 }, () => randomUUID());
+const [olderNotice, otherNotice, lateNotice] = Array.from({ length: 3 }, () => randomUUID());
+const bulkNoticeIds = [olderNotice, otherNotice, lateNotice];
 const emails = studentIds.map((id, index) => `push-integration-${index}-${suffix}@example.test`);
 const password = `CuevA-${randomUUID()}-9!`;
 let databaseConnected = false;
@@ -196,6 +198,78 @@ async function exerciseInbox(ownerCookies, otherCookies) {
       }
     }
     console.log("PASS: unread totals 0/1/50/51, visible badge capped at 50, count independent of inbox limit, failed read unchanged, confirmed read reflected in inbox and home, restored app, two students, 320/1440 light/dark.");
+
+    async function addBulkNotice(id, index, title, ageMs) {
+      await database.query("insert into cueva_private.student_notices(id,actor,title,body) values($1,$2,$3,'Prueba local')",
+        [id, userIds[0], title]);
+      await database.query(`
+        insert into public.cueva_notification_inbox(student_notice_id,student_id,user_id,title,body,created_at)
+        select id,$2,$3,title,body,now() - $4::int * interval '1 millisecond'
+        from cueva_private.student_notices where id=$1`, [id, studentIds[index], userIds[index], ageMs]);
+    }
+    const unreadFor = async index => (await database.query(
+      "select count(*)::int as total from public.cueva_notification_inbox where user_id=$1 and read_at is null", [userIds[index]],
+    )).rows[0].total;
+    const originalReadAt = (await database.query("select read_at from public.cueva_notification_inbox where id=$1", [inboxId])).rows[0].read_at;
+    await addBulkNotice(olderNotice, 0, "Aviso anterior fuera de la bandeja", 60_000);
+    await addBulkNotice(otherNotice, 1, "Aviso de otro alumno", 60_000);
+    await reopened.setViewportSize({ width: 320, height: 760 });
+    await reopened.goto(`${origin}/notificaciones`);
+    await assertCount(reopened, 51);
+    await expect(reopened.getByRole("heading", { name: "Aviso anterior fuera de la bandeja" })).toHaveCount(0);
+    const markAll = reopened.getByRole("button", { name: "Marcar todos como leídos" });
+    await expect(markAll).toBeEnabled();
+    await reopened.route(inboxPath, route => route.fulfill({ status: 503, json: { message: "No pudimos marcar todos los avisos como leídos." } }), { times: 1 });
+    await markAll.focus();
+    await reopened.keyboard.press("Enter");
+    await expect(reopened.getByText("No pudimos marcar todos los avisos como leídos.")).toBeVisible();
+    await assertCount(reopened, 51);
+    assert.equal(await unreadFor(0), 51);
+
+    let requests = 0;
+    let replay;
+    let release;
+    const hold = new Promise(resolve => { release = resolve; });
+    await reopened.route(inboxPath, async route => {
+      requests++;
+      replay = route.request().postDataJSON();
+      await hold;
+      await route.continue();
+    });
+    try {
+      await markAll.evaluate(button => { button.click(); button.click(); });
+      await expect(reopened.getByRole("button", { name: "Marcando todos…" })).toBeDisabled();
+      await expect.poll(() => requests).toBe(1);
+      await assertCount(reopened, 51);
+      await addBulkNotice(lateNotice, 0, "Aviso que llegó durante la operación", 0);
+    } finally {
+      release();
+    }
+    await assertCount(reopened, 1);
+    await expect(reopened.getByRole("heading", { name: "Aviso que llegó durante la operación" })).toBeVisible();
+    await expect(reopened.getByRole("button", { name: "Marcar como leído" })).toHaveCount(1);
+    assert.equal(requests, 1);
+    await reopened.unroute(inboxPath);
+    const postReplay = request => request.patch(`${origin}/api/notifications/inbox`, { headers: { origin }, data: replay });
+    assert.equal((await postReplay(owner.request)).status(), 200);
+    assert.equal((await postReplay(other.request)).status(), 409);
+    const visitor = await browser.newContext();
+    assert.equal((await postReplay(visitor.request)).status(), 403);
+    await visitor.close();
+    assert.equal(await unreadFor(0), 1);
+    assert.equal(await unreadFor(1), 1);
+    assert.deepEqual((await database.query("select read_at from public.cueva_notification_inbox where id=$1", [inboxId])).rows[0].read_at, originalReadAt);
+    await reopened.reload();
+    await assertCount(reopened, 1);
+    await reopened.setViewportSize({ width: 1440, height: 880 });
+    await markAll.click();
+    await assertCount(reopened, 0);
+    await expect(markAll).toBeDisabled();
+    await reopened.reload();
+    await assertCount(reopened, 0);
+    await otherPage.reload();
+    await assertCount(otherPage, 1);
+    console.log("PASS: bulk read covers 51 pending, preserves earlier read and newer notice, blocks repeat click, handles failure, replay, changed account and anonymous, persists and isolates the second student.");
   } finally {
     await browser.close();
   }
@@ -466,8 +540,8 @@ try {
 } finally {
   if (databaseConnected) {
     try {
-      await database.query("delete from public.cueva_notification_inbox where id=$1 or student_notice_id=any($2::uuid[])", [inboxId, noticeIds]);
-      await database.query("delete from cueva_private.student_notices where id=any($1::uuid[])", [noticeIds]);
+      await database.query("delete from public.cueva_notification_inbox where id=$1 or student_notice_id=any($2::uuid[])", [inboxId, [...noticeIds, ...bulkNoticeIds]]);
+      await database.query("delete from cueva_private.student_notices where id=any($1::uuid[])", [[...noticeIds, ...bulkNoticeIds]]);
       await database.query("delete from public.cueva_notification_deliveries where id=$1", [deliveryId]);
       await database.query("delete from public.cueva_notifications where id=$1", [reminderId]);
       await database.query("delete from public.cueva_periods where id=$1", [periodId]);

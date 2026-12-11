@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import styles from "./notification-inbox.module.css";
 
@@ -13,29 +13,35 @@ export type NotificationInboxItem = {
   read_at: string | null;
 };
 
-export function NotificationInbox({ items, unread }: { items: NotificationInboxItem[] | null; unread: number | null }) {
+export function NotificationInbox({ items, unread, owner }: { items: NotificationInboxItem[] | null; unread: number | null; owner: string }) {
   const router = useRouter();
   const [refreshing, startTransition] = useTransition();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  const inFlight = useRef(false);
+  const through = items?.[0]?.created_at;
+  const busy = busyId !== null || refreshing;
 
-  async function markRead(id: string) {
-    setBusyId(id);
+  async function markRead(update: { id: string } | { through: string; owner: string }) {
+    if (inFlight.current || refreshing) return;
+    inFlight.current = true;
+    setBusyId("id" in update ? update.id : "all");
     setMessage("");
     try {
       const response = await fetch("/api/notifications/inbox", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id }),
+        body: JSON.stringify(update),
       });
       if (!response.ok) {
         const result = await response.json().catch(() => null) as { message?: string } | null;
-        throw new Error(result?.message ?? "No pudimos marcar el aviso como leído.");
+        throw new Error(result?.message ?? "No pudimos actualizar los avisos.");
       }
       startTransition(() => router.refresh());
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "No pudimos actualizar el aviso.");
     } finally {
+      inFlight.current = false;
       setBusyId(null);
     }
   }
@@ -46,6 +52,12 @@ export function NotificationInbox({ items, unread }: { items: NotificationInboxI
         <h2 id="notification-inbox-title">Avisos internos</h2>
         {items && items.length > 0 && unread !== null && <span className={styles.count}>{unread} sin leer</span>}
       </div>
+      {through && unread !== null && <div className={styles.toolbar}>
+        <button type="button" disabled={busy || unread === 0} aria-busy={busyId === "all"}
+          onClick={() => void markRead({ through, owner })}>
+          {busyId === "all" ? "Marcando todos…" : "Marcar todos como leídos"}
+        </button>
+      </div>}
 
       {items === null ? (
         <p className={styles.empty} role="status">No pudimos cargar tus avisos. Intentá nuevamente más tarde.</p>
@@ -63,7 +75,7 @@ export function NotificationInbox({ items, unread }: { items: NotificationInboxI
               <div className={styles.footer}>
                 <time dateTime={item.created_at}>{item.created_at_label}</time>
                 {!item.read_at && (
-                  <button type="button" onClick={() => void markRead(item.id)} disabled={busyId !== null || refreshing}>
+                  <button type="button" onClick={() => void markRead({ id: item.id })} disabled={busy}>
                     {busyId === item.id ? "Actualizando…" : "Marcar como leído"}
                   </button>
                 )}

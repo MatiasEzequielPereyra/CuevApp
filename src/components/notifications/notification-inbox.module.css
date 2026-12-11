@@ -75,6 +75,7 @@
   font-size: .82rem;
 }
 
+.toolbar button,
 .footer button {
   min-height: 44px;
   border: 1px solid var(--dash-border);
@@ -87,10 +88,13 @@
   cursor: pointer;
 }
 
+.toolbar button:disabled,
 .footer button:disabled {
-  cursor: wait;
+  cursor: default;
   opacity: .6;
 }
+
+.toolbar button[aria-busy="true"] { cursor: wait; }
 
 .empty,
 .message {
