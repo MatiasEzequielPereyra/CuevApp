@@ -538,7 +538,7 @@ test("recognizes numbered and named blocks and spoken day labels", () => {
     "Press militar 3x10",
     "Día 2",
     "A. Banco plano con barra 4x8",
-  ].join("\\n"));
+  ].join("\n"));
 
   assert.equal(parsed.days.length, 2);
   assert.equal(parsed.days[0].label, "Día uno");
@@ -554,7 +554,7 @@ test("splits catalog exercises joined by spoken y and keeps each prescription in
     { id: "bulgarian", name: "Estocadas búlgaras" },
   ];
   const ir = parseRoutineIntermediateRepresentation(
-    "Día 1\\nA. Sentadillas con barra 4x4 y estocadas búlgaras 4x10",
+    "Día 1\nA. Sentadillas con barra 4x4 y estocadas búlgaras 4x10",
     pairCatalog,
   );
   const entry = ir.days[0].sections[0].entries[0];
@@ -574,7 +574,7 @@ test("splits catalog exercises joined by spoken y and keeps each prescription in
 test("preserves known exercise recognition when a second spoken exercise is missing", () => {
   const pairCatalog = [{ id: "squat", name: "Sentadillas con barra" }];
   const ir = parseRoutineIntermediateRepresentation(
-    "Día 1\\nA. Sentadillas con barra 4x4 y ejercicio nuevo 3x10",
+    "Día 1\nA. Sentadillas con barra 4x4 y ejercicio nuevo 3x10",
     pairCatalog,
   );
   const exercises = ir.days[0].sections[0].entries[0].exercises;
@@ -592,7 +592,7 @@ test("block adapter keeps different rep prescriptions in the same section block 
     { id: "bulgarian", name: "Estocadas búlgaras" },
   ];
   const ir = parseRoutineIntermediateRepresentation(
-    "Día 1\\nA. Sentadillas con barra 4x4 y estocadas búlgaras 4x10",
+    "Día 1\nA. Sentadillas con barra 4x4 y estocadas búlgaras 4x10",
     pairCatalog,
   );
   let nextId = 0;
@@ -616,7 +616,7 @@ test("normalizes inline dictated day and block headings into separate lines", ()
     "A. Banco plano con barra 4x8",
     "Día 2",
     "B. Sentadilla con barra 4x4",
-  ].join("\\n"));
+  ].join("\n"));
 
   const parsed = parseRoutineStructure(source);
   assert.equal(parsed.days.length, 2);
@@ -625,7 +625,7 @@ test("normalizes inline dictated day and block headings into separate lines", ()
 });
 
 test("free-text adapter inserts structural line breaks without collapsing existing blank lines", () => {
-  const source = "Objetivo: fuerza\\n\\nDía 1 A. Banco plano con barra 4x8 Día 2 B. Sentadilla con barra 4x4";
+  const source = "Objetivo: fuerza\n\nDía 1 A. Banco plano con barra 4x8 Día 2 B. Sentadilla con barra 4x4";
   const ir = parseRoutineIntermediateRepresentation(source, catalog);
   const output = toFreeTextRoutineOutput(ir);
   assert.equal(output.text, [
@@ -635,13 +635,13 @@ test("free-text adapter inserts structural line breaks without collapsing existi
     "A. Banco plano con barra 4x8",
     "Día 2",
     "B. Sentadilla con barra 4x4",
-  ].join("\\n"));
+  ].join("\n"));
 });
 
 
 test("adds the standard trailing dot to spoken block markers without punctuation", () => {
   assert.equal(
     normalizeRoutineTextLayout("Día 1 A Sentadillas con barra 4x4 Bloque 1 Press militar 3x10"),
-    "Día 1\\nA. Sentadillas con barra 4x4\\nBloque 1. Press militar 3x10",
+    "Día 1\nA. Sentadillas con barra 4x4\nBloque 1. Press militar 3x10",
   );
 });

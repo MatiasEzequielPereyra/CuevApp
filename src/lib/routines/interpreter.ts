@@ -282,7 +282,7 @@ export function parseRoutineStructure(source: string): ParsedRoutine {
     lastEntry.current = entry;
   };
 
-  for (const originalLine of source.split(/\r?\n/)) {
+  for (const originalLine of normalizeRoutineTextLayout(source).split(/\r?\n/)) {
     const line = originalLine.trim();
     if (!line) continue;
 
