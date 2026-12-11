@@ -428,7 +428,7 @@ export function RoutineInterpreterPanel({
       </details>}
       {format === "blocks" && review.entryCount === 0 && <p role="alert">No encontramos ejercicios estructurados para convertir. Revisá el texto y usá el formato de texto libre si querés conservar indicaciones sin bloques.</p>}
       {format === "blocks" && (unresolvedBlocks || !review.plan) && <p role="alert">
-        No se puede aplicar una rutina por bloques mientras haya ejercicios sin resolver. Corregí el nombre o usá «@» para buscar o crear el ejercicio y volvé a interpretar.
+        No se puede aplicar una rutina por bloques mientras haya ejercicios sin resolver. Corregí el nombre en el texto o incorporá el ejercicio al catálogo antes de volver a interpretar.
       </p>}
       {format === "blocks" && incomplete && <p role="alert">
         Hay prescripciones incompletas. Completá las series y las repeticiones o duración antes de aplicar; no se utilizarán valores predeterminados.

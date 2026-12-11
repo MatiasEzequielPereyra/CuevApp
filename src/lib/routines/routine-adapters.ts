@@ -62,7 +62,7 @@ function entryNote(entry: RoutineIREntry, exercise?: RoutineIREntry["exercises"]
     ? entry.exercises.map(item => item.sourceName).join(" + ")
     : exercise?.sourceName ?? entry.exercises.map(item => item.sourceName).join(" + ");
   const instructions = prescription.instructions.startsWith(exercisePrefix)
-    ? prescription.instructions.slice(exercisePrefix.length).replace(/^[\\s,+-]+/, "").trim()
+    ? prescription.instructions.slice(exercisePrefix.length).replace(/^[\s,+-]+/, "").trim()
     : prescription.instructions;
   if (instructions) details.push(instructions);
   if (prescription.rest) details.push(`Descanso: ${prescription.rest.value} ${prescription.rest.unit}`);
@@ -225,7 +225,6 @@ export function toBlockRoutineOutput(
     ...allEntries.flatMap(entry => {
       const unresolved = entry.exercises.length === 0
         || entry.exercises.some(exercise => exercise.resolution.status !== "matched");
-      const note = entryNote(entry);
       return [
         ...(unresolved ? [entry.sourceText] : []),
         ...entry.exercises.map(exercise => entryNote(entry, exercise)).filter(Boolean),
