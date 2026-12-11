@@ -1,6 +1,6 @@
 import type { PlanV2 } from "./types.ts";
 import type { RoutineIntermediateRepresentation, RoutineIREntry } from "./routine-ir.ts";
-import type { RoutinePrescription } from "./interpreter.ts";
+import { normalizeRoutineTextLayout, type RoutinePrescription } from "./interpreter.ts";
 
 export type RoutineAdapterIssue = {
   code: "missing-exercise" | "ambiguous-exercise" | "unclassified-text" | "empty-entry" | "incomplete-prescription" | "preserved-in-note";
@@ -48,7 +48,7 @@ export function toFreeTextRoutineOutput(
 ): FreeTextRoutineOutput {
   return {
     format: "text",
-    text: ir.source,
+    text: normalizeRoutineTextLayout(ir.source),
     needsCoachReview: ir.needsCoachReview,
     preservedText: [...ir.unclassifiedText],
   };
@@ -134,7 +134,9 @@ export function toBlockRoutineOutput(
 
       const sectionName = entry.kind === "warmup"
         ? "Entrada en calor"
-        : entry.sectionLabel ?? "Ejercicio";
+        : entry.sectionLabel && /^(?:[A-Z]|\d+|Bloque\s+(?:[A-Z]|\d+))$/i.test(entry.sectionLabel)
+          ? `${entry.sectionLabel}.`
+          : entry.sectionLabel ?? "Ejercicio";
       const grouped = new Map<number, Array<NonNullable<PlanV2["days"][number]["blocks"][number]["exercises"][number]>>>();
       for (const exercise of entry.exercises) {
         if (exercise.resolution.status !== "matched") continue;

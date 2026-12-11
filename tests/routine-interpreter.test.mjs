@@ -5,6 +5,7 @@ import {
   parseRoutinePrescription,
   parseRoutineStructure,
   resolveExerciseReference,
+  normalizeRoutineTextLayout,
 } from "../src/lib/routines/interpreter.ts";
 import { parseRoutineIntermediateRepresentation } from "../src/lib/routines/routine-ir.ts";
 
@@ -600,7 +601,47 @@ test("block adapter keeps different rep prescriptions in the same section block 
 
   assert.ok(output.plan);
   assert.equal(output.issues.length, 0);
+  assert.equal(block?.name, "A.");
   assert.equal(block?.rounds, 4);
   assert.deepEqual(block?.exercises.map(exercise => exercise.reps), ["4", "10"]);
   assert.deepEqual(block?.exercises.map(exercise => exercise.exercise_id), ["squat", "bulgarian"]);
+});
+
+
+test("normalizes inline dictated day and block headings into separate lines", () => {
+  const source = "Día 1 A. Banco plano con barra 4x8 Día 2 B. Sentadilla con barra 4x4";
+  const normalized = normalizeRoutineTextLayout(source);
+  assert.equal(normalized, [
+    "Día 1",
+    "A. Banco plano con barra 4x8",
+    "Día 2",
+    "B. Sentadilla con barra 4x4",
+  ].join("\\n"));
+
+  const parsed = parseRoutineStructure(source);
+  assert.equal(parsed.days.length, 2);
+  assert.equal(parsed.days[0].sections[0].entries[0].raw, "Banco plano con barra 4x8");
+  assert.equal(parsed.days[1].sections[0].entries[0].raw, "Sentadilla con barra 4x4");
+});
+
+test("free-text adapter inserts structural line breaks without collapsing existing blank lines", () => {
+  const source = "Objetivo: fuerza\\n\\nDía 1 A. Banco plano con barra 4x8 Día 2 B. Sentadilla con barra 4x4";
+  const ir = parseRoutineIntermediateRepresentation(source, catalog);
+  const output = toFreeTextRoutineOutput(ir);
+  assert.equal(output.text, [
+    "Objetivo: fuerza",
+    "",
+    "Día 1",
+    "A. Banco plano con barra 4x8",
+    "Día 2",
+    "B. Sentadilla con barra 4x4",
+  ].join("\\n"));
+});
+
+
+test("adds the standard trailing dot to spoken block markers without punctuation", () => {
+  assert.equal(
+    normalizeRoutineTextLayout("Día 1 A Sentadillas con barra 4x4 Bloque 1 Press militar 3x10"),
+    "Día 1\\nA. Sentadillas con barra 4x4\\nBloque 1. Press militar 3x10",
+  );
 });

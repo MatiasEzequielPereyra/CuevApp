@@ -238,6 +238,20 @@ export function parseRoutinePrescription(raw: string): RoutinePrescription {
 }
 
 /**
+ * Restores structural line breaks when speech recognition returns a complete
+ * routine as one paragraph. It only splits explicit day/block markers.
+ */
+export function normalizeRoutineTextLayout(source: string): string {
+  return source
+    .replace(/[ \t]+(?=D[ií]a\s+(?:\d+|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\b)/gi, "\n")
+    .replace(/(^|\n)(D[ií]a\s+(?:\d+|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez))[ \t]+(?=\S)/gi, "$1$2\n")
+    .replace(/([^\n])[ \t]+(?=(?:[A-Z]\s*[.)\-:]|\d+\s*[.)\-:]|[Bb][Ll][Oo][Qq][Uu][Ee]\s+(?:[A-Z]|\d+))[ \t]+)/g, "$1\n")
+    .replace(/^(?:([A-C])|(\d+)|([Bb][Ll][Oo][Qq][Uu][Ee]\s+(?:[A-Z]|\d+)))(?:[ \t]+(.+))?$/gm,
+      (_line, letter: string | undefined, number: string | undefined, namedBlock: string | undefined, rest: string | undefined) =>
+        (letter ?? number ?? namedBlock) + "." + (rest ? " " + rest.trim() : ""));
+}
+
+/**
  * Parses only the outer routine structure. Prescription extraction and catalog
  * matching are independent primitives; adapters are intentionally out of scope.
  * The original lines and source are preserved so callers can always review.
