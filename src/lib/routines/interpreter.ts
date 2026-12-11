@@ -254,7 +254,7 @@ export function normalizeRoutineTextLayout(source: string): string {
 /**
  * Parses only the outer routine structure. Prescription extraction and catalog
  * matching are independent primitives; adapters are intentionally out of scope.
- * The original lines and source are preserved so callers can always review.
+ * The original source is preserved; normalized line breaks are used only for structure.
  */
 export function parseRoutineStructure(source: string): ParsedRoutine {
   const result: ParsedRoutine = { days: [], preamble: [], source };

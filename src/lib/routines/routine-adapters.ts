@@ -42,7 +42,7 @@ export function appendPreservedRoutineNotes(existing: string, notes: readonly st
   return `${existing}${separator}${additions.join(lineEnding)}`;
 }
 
-/** Free-text output is intentionally lossless: coach wording and line breaks stay untouched. */
+/** Free-text output preserves coach wording while normalizing explicit day and block boundaries. */
 export function toFreeTextRoutineOutput(
   ir: RoutineIntermediateRepresentation,
 ): FreeTextRoutineOutput {
