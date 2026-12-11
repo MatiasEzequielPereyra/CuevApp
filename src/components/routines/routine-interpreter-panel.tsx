@@ -12,6 +12,18 @@ import type { RoutineMention } from "@/lib/routines/mentions";
 import { findRoutineTextMatches, buildRoutineTextMentions, type RoutineTextMatch } from "@/lib/routines/routine-text-matches";
 import type { Exercise, PlanV2 } from "@/lib/routines/types";
 
+
+type SpeechRecognitionLike = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: { results: ArrayLike<{ 0: { transcript: string } }> }) => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+
 type Format = "text" | "blocks";
 type Props = {
   format: Format;
@@ -133,6 +145,7 @@ function unresolvedIssues(
         ? `“${exercise.sourceName}” coincide con más de un ejercicio del catálogo.`
         : `“${exercise.sourceName}” no existe en el catálogo.`,
       sourceText: entry.sourceText,
+      ...(!ambiguous ? { exerciseName: exercise.sourceName } : {}),
       ...(ambiguous ? { candidateIds: resolution.candidateIds } : {}),
     }];
   }));
@@ -151,7 +164,76 @@ export function RoutineInterpreterPanel({
   const [error, setError] = useState("");
   const [reviewState, setReview] = useState<Review | null>(null);
   const [appliedKey, setAppliedKey] = useState<string | null>(null);
+
   const request = useRef(0);
+  const recognition = useRef<SpeechRecognitionLike | null>(null);
+  const dictationBase = useRef("");
+  const [dictating, setDictating] = useState(false);
+  const [voiceError, setVoiceError] = useState("");
+  const [exerciseToCreate, setExerciseToCreate] = useState<string | null>(null);
+  const [newExerciseName, setNewExerciseName] = useState("");
+  const [newExerciseTrackingMode, setNewExerciseTrackingMode] = useState<"weight" | "time">("weight");
+  const [creatingExercise, setCreatingExercise] = useState(false);
+  const [createExerciseError, setCreateExerciseError] = useState("");
+
+  useEffect(() => () => {
+    recognition.current?.stop();
+    recognition.current = null;
+  }, []);
+
+  function startDictation() {
+    if (disabled || loading || dictating || !onSourceChange) return;
+    const speechWindow = window as Window & {
+      SpeechRecognition?: new () => SpeechRecognitionLike;
+      webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+    };
+    const SpeechRecognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setVoiceError("Este navegador no permite dictado por voz. Probá con Chrome o Edge actualizado.");
+      return;
+    }
+    setVoiceError("");
+    setError("");
+    setReview(null);
+    setAppliedKey(null);
+    dictationBase.current = source.trim() ? source.trimEnd() + "\n" : "";
+    const instance = new SpeechRecognition();
+    instance.lang = "es-AR";
+    instance.continuous = true;
+    instance.interimResults = true;
+    instance.onresult = event => {
+      const transcript = Array.from(event.results).map(result => result[0].transcript).join("").trim();
+      if (transcript) onSourceChange(dictationBase.current + transcript);
+    };
+    instance.onerror = event => {
+      setVoiceError(event.error === "not-allowed"
+        ? "No se concedió permiso para usar el micrófono. Habilitalo en el navegador."
+        : event.error === "no-speech"
+          ? "No se detectó voz. Volvé a iniciar el dictado e intentá hablar más cerca del micrófono."
+          : "No pudimos completar el dictado. Podés volver a intentarlo.");
+      setDictating(false);
+      recognition.current = null;
+    };
+    instance.onend = () => {
+      setDictating(false);
+      recognition.current = null;
+    };
+    recognition.current = instance;
+    try {
+      instance.start();
+      setDictating(true);
+    } catch {
+      recognition.current = null;
+      setDictating(false);
+      setVoiceError("No pudimos iniciar el micrófono. Comprobá los permisos del navegador.");
+    }
+  }
+
+  function stopDictation() {
+    recognition.current?.stop();
+    setDictating(false);
+  }
+
 
   useEffect(() => {
     request.current += 1;
@@ -257,6 +339,39 @@ export function RoutineInterpreterPanel({
   const unresolvedBlocks = review?.issues.some(issue =>
     issue.code === "missing-exercise" || issue.code === "ambiguous-exercise" || issue.code === "empty-entry") ?? false;
 
+  async function createMissingExercise() {
+    const name = newExerciseName.trim().slice(0, 120);
+    if (!name || disabled || creatingExercise) return;
+    setCreatingExercise(true);
+    setCreateExerciseError("");
+    try {
+      const response = await fetch("/api/ejercicios", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({
+          id: crypto.randomUUID(), name, active: true, revision: 0,
+          description: "", video_url: null, video_path: null,
+          tracking_mode: newExerciseTrackingMode,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.exercise) {
+        throw new Error(response.status === 409
+          ? data.message || "Ya existe un ejercicio similar. Volvé a interpretar para buscarlo."
+          : data.message || "No se pudo crear el ejercicio.");
+      }
+      setExerciseToCreate(null);
+      setNewExerciseName("");
+      setReview(null);
+      await interpret();
+    } catch (cause) {
+      setCreateExerciseError(cause instanceof Error ? cause.message : "No se pudo crear el ejercicio.");
+    } finally {
+      setCreatingExercise(false);
+    }
+  }
+
   function apply() {
     if (!review || applied || disabled) return;
     if (format === "text" && review.text !== null) {
@@ -283,7 +398,7 @@ export function RoutineInterpreterPanel({
         rows={12}
         maxLength={40000}
         value={source}
-        disabled={disabled || loading}
+        disabled={disabled || loading || dictating}
         onInput={event => {
           const nextSource = event.currentTarget.value;
           onSourceChange?.(nextSource);
@@ -294,8 +409,17 @@ export function RoutineInterpreterPanel({
         placeholder={"Escribí o pegá la rutina por bloques…\n\nDía 1\nA. Sentadilla 3x8\nB. Plancha 3x30seg"}
       />
     </div>}
+    {format === "blocks" && <div className="routine-voice-input">
+      <div className="routine-actions">
+        <button type="button" disabled={disabled || loading || dictating} onClick={startDictation}>🎙️ Dictar rutina</button>
+        {dictating && <button type="button" onClick={stopDictation}>Detener dictado</button>}
+        {dictating && <span role="status">Escuchando… Hablá con claridad; podés detenerte cuando termines.</span>}
+      </div>
+      {voiceError && <p role="alert">{voiceError}</p>}
+      <p>El dictado se transcribe en el editor. Revisá y corregí el texto antes de interpretarlo.</p>
+    </div>}
     <div className="routine-actions">
-      <button type="button" className="routine-primary" disabled={disabled || loading || !source.trim()} onClick={() => void interpret()}>
+      <button type="button" className="routine-primary" disabled={disabled || loading || dictating || !source.trim()} onClick={() => void interpret()}>
         {loading ? "Interpretando…" : "Interpretar"}
       </button>
       {review && <span role="status">{review.matched} ejercicios reconocidos · {review.unresolved} sin resolver</span>}
@@ -310,6 +434,31 @@ export function RoutineInterpreterPanel({
         {review.issues.map((issue, index) => <li key={`${issue.code}-${index}`}>
           <strong>{issue.message}</strong>
           <span>{issue.sourceText}</span>
+          {format === "blocks" && issue.code === "missing-exercise" && issue.exerciseName && <>
+            {exerciseToCreate === issue.exerciseName ? <div className="routine-interpreter-create-exercise">
+              <label>Nombre del ejercicio
+                <input value={newExerciseName} maxLength={120} disabled={creatingExercise}
+                  onChange={event => setNewExerciseName(event.target.value)} />
+              </label>
+              <label>Registro
+                <select value={newExerciseTrackingMode} disabled={creatingExercise}
+                  onChange={event => setNewExerciseTrackingMode(event.target.value as "weight" | "time")}>
+                  <option value="weight">Peso (kg)</option>
+                  <option value="time">Tiempo (sin kg)</option>
+                </select>
+              </label>
+              {createExerciseError && <span role="alert">{createExerciseError}</span>}
+              <div className="routine-actions">
+                <button type="button" disabled={creatingExercise || !newExerciseName.trim()}
+                  onClick={() => void createMissingExercise()}>{creatingExercise ? "Creando…" : "Crear ejercicio y reinterpretar"}</button>
+                <button type="button" disabled={creatingExercise} onClick={() => { setExerciseToCreate(null); setCreateExerciseError(""); }}>Cancelar</button>
+              </div>
+            </div> : <button type="button" disabled={disabled || creatingExercise} onClick={() => {
+              setExerciseToCreate(issue.exerciseName!);
+              setNewExerciseName(issue.exerciseName!);
+              setCreateExerciseError("");
+            }}>Crear en el catálogo</button>}
+          </>}
         </li>)}
       </ul>}
       {!!review.recognized.length && <details>
@@ -343,7 +492,7 @@ export function RoutineInterpreterPanel({
       </details>}
       {format === "blocks" && review.entryCount === 0 && <p role="alert">No encontramos ejercicios estructurados para convertir. Revisá el texto y usá el formato de texto libre si querés conservar indicaciones sin bloques.</p>}
       {format === "blocks" && (unresolvedBlocks || !review.plan) && <p role="alert">
-        No se puede aplicar una rutina por bloques mientras haya ejercicios sin resolver. Corregí el nombre o usá «@» para buscar o crear el ejercicio y volvé a interpretar.
+        No se puede aplicar una rutina por bloques mientras haya ejercicios sin resolver. Corregí el nombre en el texto o incorporá el ejercicio al catálogo antes de volver a interpretar.
       </p>}
       {format === "blocks" && incomplete && <p role="alert">
         Hay prescripciones incompletas. Completá las series y las repeticiones o duración antes de aplicar; no se utilizarán valores predeterminados.
