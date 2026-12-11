@@ -1,3 +1,4 @@
+import { countUnreadNotices } from "@/lib/notifications/unread-count";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { StudentPageHeading, StudentShell } from "@/components/routines/student-shell";
@@ -25,7 +26,7 @@ export default async function StudentProfilePage({ searchParams }: { searchParam
   const confirmedEmailChange = query?.correo === "confirmado" && !!user.email_confirmed_at && !!user.email
     && matchesEmailChange((await cookies()).get(emailChangeCookie)?.value, configuration.serviceKey, user.id, user.email);
 
-  return <StudentShell active="perfil">
+  return <StudentShell active="perfil" unread={await countUnreadNotices(client)}>
     <StudentPageHeading title="Mi perfil" />
     <section className="student-card student-profile" aria-labelledby="student-profile-title">
       <div className="student-profile-header">

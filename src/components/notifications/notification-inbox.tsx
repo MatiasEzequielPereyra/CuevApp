@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import styles from "./notification-inbox.module.css";
 
 export type NotificationInboxItem = {
@@ -12,8 +13,9 @@ export type NotificationInboxItem = {
   read_at: string | null;
 };
 
-export function NotificationInbox({ items: initialItems }: { items: NotificationInboxItem[] | null }) {
-  const [items, setItems] = useState(initialItems ?? []);
+export function NotificationInbox({ items, unread }: { items: NotificationInboxItem[] | null; unread: number | null }) {
+  const router = useRouter();
+  const [refreshing, startTransition] = useTransition();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
 
@@ -30,10 +32,7 @@ export function NotificationInbox({ items: initialItems }: { items: Notification
         const result = await response.json().catch(() => null) as { message?: string } | null;
         throw new Error(result?.message ?? "No pudimos marcar el aviso como leído.");
       }
-      const result = await response.json() as { readAt?: string };
-      setItems(current => current.map(item =>
-        item.id === id ? { ...item, read_at: result.readAt ?? new Date().toISOString() } : item,
-      ));
+      startTransition(() => router.refresh());
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "No pudimos actualizar el aviso.");
     } finally {
@@ -41,16 +40,14 @@ export function NotificationInbox({ items: initialItems }: { items: Notification
     }
   }
 
-  const unreadCount = items.filter(item => !item.read_at).length;
-
   return (
     <section className={styles.panel} aria-labelledby="notification-inbox-title">
       <div className={styles.heading}>
         <h2 id="notification-inbox-title">Avisos internos</h2>
-        {initialItems !== null && items.length > 0 && <span className={styles.count}>{unreadCount} sin leer</span>}
+        {items && items.length > 0 && unread !== null && <span className={styles.count}>{unread} sin leer</span>}
       </div>
 
-      {initialItems === null ? (
+      {items === null ? (
         <p className={styles.empty} role="status">No pudimos cargar tus avisos. Intentá nuevamente más tarde.</p>
       ) : items.length === 0 ? (
         <p className={styles.empty}>Todavía no tenés avisos internos.</p>
@@ -66,7 +63,7 @@ export function NotificationInbox({ items: initialItems }: { items: Notification
               <div className={styles.footer}>
                 <time dateTime={item.created_at}>{item.created_at_label}</time>
                 {!item.read_at && (
-                  <button type="button" onClick={() => void markRead(item.id)} disabled={busyId !== null}>
+                  <button type="button" onClick={() => void markRead(item.id)} disabled={busyId !== null || refreshing}>
                     {busyId === item.id ? "Actualizando…" : "Marcar como leído"}
                   </button>
                 )}

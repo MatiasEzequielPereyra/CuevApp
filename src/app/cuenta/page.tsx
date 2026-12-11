@@ -1,3 +1,4 @@
+import { countUnreadNotices } from "@/lib/notifications/unread-count";
 import { notFound, redirect } from "next/navigation";
 import { productConfig, userClient } from "@/lib/product-auth/server";
 import { completeSelfRegistration } from "@/lib/product-auth/self-registration";
@@ -76,9 +77,9 @@ export default async function AccountPage() {
   if (profile.error || !profile.data) return <main><h1>Acceso no disponible</h1></main>;
   if (profile.data.role !== "admin" && profile.data.role !== "alumno") return <main><h1>Acceso restringido</h1></main>;
   if (profile.data.role === "alumno") {
-    const [{ data: membership, error: membershipError }, inboxCount, renewal] = await Promise.all([
+    const [{ data: membership, error: membershipError }, unread, renewal] = await Promise.all([
       auth.rpc("cueva_membership_snapshot"),
-      auth.from("cueva_notification_inbox").select("id", { count: "exact", head: true }).is("read_at", null),
+      countUnreadNotices(auth),
       readRenewal(auth, null),
     ]);
     const cycle = renewal.snapshot;
@@ -95,11 +96,11 @@ export default async function AccountPage() {
       };
     }
     const name = user.user_metadata?.full_name;
-    return <StudentShell active="cuenta">
+    return <StudentShell active="cuenta" unread={unread}>
       <PushNotificationSettings onboarding />
       <StudentHome name={typeof name === "string" ? name.trim().split(/\s+/)[0] : undefined}
         membership={summary}
-        unread={inboxCount.error ? null : inboxCount.count ?? 0} />
+        unread={unread} />
     </StudentShell>;
   }
   const fullName = user.user_metadata?.full_name;
