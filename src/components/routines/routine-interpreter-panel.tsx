@@ -342,7 +342,7 @@ export function RoutineInterpreterPanel({
         </section>)}
       </details>}
       {format === "blocks" && review.entryCount === 0 && <p role="alert">No encontramos ejercicios estructurados para convertir. Revisá el texto y usá el formato de texto libre si querés conservar indicaciones sin bloques.</p>}
-      {format === "blocks" && (unresolvedBlocks || !review.plan) && <p role="alert">
+      {format === "blocks" && (unresolvedBlocks || (!review.plan && !incomplete)) && <p role="alert">
         No se puede aplicar una rutina por bloques mientras haya ejercicios sin resolver. Corregí el nombre o usá «@» para buscar o crear el ejercicio y volvé a interpretar.
       </p>}
       {format === "blocks" && incomplete && <p role="alert">

@@ -166,6 +166,11 @@ async function exerciseInbox(ownerCookies, otherCookies) {
     await assertCount(ownerPage, 51);
     await expect(ownerPage.getByText("51 sin leer", { exact: true })).toBeVisible();
     await expect(markRead).toHaveCount(50);
+    await ownerPage.getByRole("link", { name: "Más antiguos" }).click();
+    await expect(markRead).toHaveCount(1);
+    await expect(ownerPage.getByRole("link", { name: "Más antiguos" })).toHaveCount(0);
+    await ownerPage.getByRole("link", { name: "Más recientes" }).click();
+    await expect(markRead).toHaveCount(50);
     await markRead.first().click();
     await assertCount(ownerPage, 50);
     await expect(ownerPage.getByText("50 sin leer", { exact: true })).toBeVisible();

@@ -1,6 +1,6 @@
 import type { PlanV2 } from "./types.ts";
 import type { RoutineIntermediateRepresentation, RoutineIREntry } from "./routine-ir.ts";
-import type { RoutinePrescription } from "./interpreter.ts";
+import { parseRoutinePrescription, type RoutinePrescription } from "./interpreter.ts";
 
 export type RoutineAdapterIssue = {
   code: "missing-exercise" | "ambiguous-exercise" | "unclassified-text" | "empty-entry" | "incomplete-prescription" | "preserved-in-note";
@@ -61,6 +61,10 @@ function entryNote(entry: RoutineIREntry): string {
     ? prescription.instructions.slice(exercisePrefix.length).replace(/^[\s,+-]+/, "").trim()
     : prescription.instructions;
   if (instructions) details.push(instructions);
+  if (prescription.duration) {
+    if (prescription.reps !== null) details.push(`${prescription.reps} repeticiones`);
+    if (prescription.weight) details.push(`${prescription.weight.value} kg`);
+  }
   if (prescription.rest) details.push(`Descanso: ${prescription.rest.value} ${prescription.rest.unit}`);
   if (prescription.interval) details.push(`Intervalo: cada ${prescription.interval.value} ${prescription.interval.unit}`);
   if (prescription.toFailure) details.push("Al fallo");
@@ -97,6 +101,8 @@ export function toBlockRoutineOutput(
   createId: RoutineIdFactory,
 ): BlockRoutineOutput {
   const issues: RoutineAdapterIssue[] = [];
+  const preserved = new Set(ir.unclassifiedText);
+  let incompatible = false;
   const days = ir.days.map(day => {
     const entries = [
       ...day.warmup,
@@ -104,6 +110,7 @@ export function toBlockRoutineOutput(
     ];
     const blocks = entries.flatMap((entry, entryIndex) => {
       if (!entry.exercises.length) {
+        preserved.add(entry.sourceText);
         issues.push({
           code: "empty-entry",
           message: "La entrada no contiene un ejercicio identificable.",
@@ -124,37 +131,60 @@ export function toBlockRoutineOutput(
           ...(ambiguous ? { candidateIds: exercise.resolution.candidateIds } : {}),
         });
       }
-      if (unresolved.length) return [];
+      if (unresolved.length) {
+        preserved.add(entry.sourceText);
+        return [];
+      }
 
-      const prescription = entry.prescription;
-      const duration = prescription.duration ? storableDuration(prescription.duration) : null;
-      if (prescription.duration && !duration) {
+      // A single trailing prescription is shared ("Press + Remo 3x10").
+      // Explicit prescriptions belong to their own exercise within the block.
+      const parts = entry.sourceText.split(/\s+\+\s+/).map(parseRoutinePrescription);
+      const individual = parts.slice(0, -1).some(p =>
+        p.sets !== null || p.weight || p.duration || p.rest || p.interval || p.laterality || p.toFailure);
+      const rounds = entry.prescription.sets;
+      if (individual && (parts.length !== entry.exercises.length || !rounds ||
+          parts.some(part => part.sets !== rounds))) {
+        incompatible = true;
+        preserved.add(entry.sourceText);
         issues.push({
           code: "incomplete-prescription",
-          message: "La duración debe poder expresarse en segundos o minutos enteros, entre 1 y 86400, sin redondear.",
+          message: "Indicá las mismas vueltas para cada ejercicio del bloque o separalos en líneas distintas.",
           sourceText: entry.sourceText,
         });
         return [];
       }
-      if (prescription.sets === null || (!prescription.duration && prescription.reps === null)) {
-        issues.push({
-          code: "incomplete-prescription",
-          message: "Faltan series o repeticiones/duración para completar la estructura por bloques.",
-          sourceText: entry.sourceText,
-        });
-      }
 
-      const note = entryNote(entry);
-      if (note) {
-        issues.push({
-          code: "preserved-in-note",
-          message: "Hay indicaciones que se conservaron en la nota del ejercicio y requieren revisión del coach.",
-          sourceText: entry.sourceText,
-        });
-      }
-
-      const exercises = entry.exercises.map(exercise => {
+      const exercises = entry.exercises.map((exercise, index) => {
         if (exercise.resolution.status !== "matched") return null;
+        const prescription = individual ? parts[index]! : entry.prescription;
+        const duration = prescription.duration ? storableDuration(prescription.duration) : null;
+        if (prescription.duration && !duration) {
+          incompatible = true;
+          preserved.add(entry.sourceText);
+          issues.push({
+            code: "incomplete-prescription",
+            message: "La duración debe poder expresarse en segundos o minutos enteros, entre 1 y 86400, sin redondear.",
+            sourceText: entry.sourceText,
+          });
+          return null;
+        }
+        if (prescription.sets === null || (!duration && prescription.reps === null)) {
+          issues.push({
+            code: "incomplete-prescription",
+            message: "Faltan series o repeticiones/duración para completar la estructura por bloques.",
+            sourceText: entry.sourceText,
+          });
+        }
+
+        const note = entryNote(individual ? { ...entry, exercises: [exercise], prescription } : entry);
+        if (note) {
+          preserved.add(note);
+          if (individual || index === 0) issues.push({
+            code: "preserved-in-note",
+            message: "Hay indicaciones que se conservaron en la nota del ejercicio y requieren revisión del coach.",
+            sourceText: individual ? prescription.raw : entry.sourceText,
+          });
+        }
         const base = {
           id: createId(),
           exercise_id: exercise.resolution.exerciseId,
@@ -183,7 +213,7 @@ export function toBlockRoutineOutput(
       return [{
         id: createId(),
         name: blockName,
-        rounds: prescription.sets ?? 1,
+        rounds: rounds ?? 1,
         exercises,
       }];
     });
@@ -220,23 +250,11 @@ export function toBlockRoutineOutput(
   }
   const hasUnresolvedExercise = issues.some(issue =>
     issue.code === "missing-exercise" || issue.code === "ambiguous-exercise" || issue.code === "empty-entry");
-  const hasInvalidDuration = allEntries.some(entry => entry.prescription.duration && !storableDuration(entry.prescription.duration));
-  const preservedText = [...new Set([
-    ...ir.unclassifiedText,
-    ...allEntries.flatMap(entry => {
-      const unresolved = entry.exercises.length === 0
-        || entry.exercises.some(exercise => exercise.resolution.status !== "matched");
-      const note = entryNote(entry);
-      return [
-        ...(unresolved ? [entry.sourceText] : []),
-        ...(note ? [note] : []),
-      ];
-    }),
-  ])];
+  const preservedText = [...preserved];
 
   return {
     format: "blocks",
-    plan: hasUnresolvedExercise || hasInvalidDuration ? null : { version: 2, days },
+    plan: hasUnresolvedExercise || incompatible ? null : { version: 2, days },
     needsCoachReview: ir.needsCoachReview || issues.length > 0,
     issues,
     preservedText,

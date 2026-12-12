@@ -108,6 +108,7 @@ function StudentProfile({ student, overview, saved, invitationResult, invitation
   renewal: RenewalSnapshot | null;
 }) {
   const { id, first_name, last_name, email, dni, joined_on, active } = student;
+  const nextDue = renewal?.expires_on ?? renewal?.first_due_on;
   const lastPayment = renewal?.history?.map(item => item.last_paid_on).filter((date): date is string => !!date).sort().at(-1);
   return (
     <>
@@ -124,7 +125,7 @@ function StudentProfile({ student, overview, saved, invitationResult, invitation
           {renewal ? <>
             <div><dt>Membresía</dt><dd>{renewal.state === "review_required" ? "Requiere conciliación" : !active ? "Inactiva" : renewal.days_remaining == null ? "Sin vigencia confirmada" : renewal.days_remaining < 0 ? "Vencida" : "Al día"}</dd></div>
             <div><dt>Último pago</dt><dd>{lastPayment ? <time dateTime={lastPayment}>{lastPayment}</time> : "—"}</dd></div>
-            <div><dt>Próximo vencimiento</dt><dd>{renewal.expires_on ? <time dateTime={renewal.expires_on}>{renewal.expires_on}</time> : "—"}</dd></div>
+            <div><dt>Próximo vencimiento</dt><dd>{nextDue ? <time dateTime={nextDue}>{nextDue}</time> : "—"}</dd></div>
             <div><dt>Saldo</dt><dd>{renewal.balance ? pesos(renewal.balance) : "—"}</dd></div>
           </> : <div><dt>Cuota del mes</dt><dd>{quotaLabels[overview.quota]}</dd>{overview.balance !== null && <dd>Saldo: {pesos(overview.balance)}</dd>}{overview.dueOn && <dd>Vence: <time dateTime={overview.dueOn}>{overview.dueOn}</time></dd>}</div>}
           <div><dt>Rutina</dt><dd>{routineLabels[overview.routine]}</dd></div>

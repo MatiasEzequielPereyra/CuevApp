@@ -526,3 +526,47 @@ test("appends preserved observations with real line breaks and without duplicati
   );
   assert.equal(appendPreservedRoutineNotes("", ["", "  "]), "");
 });
+
+function convertLine(line) {
+  const ir = parseRoutineIntermediateRepresentation("Día 1\nA. " + line, [
+    { id: "s", name: "Sentadilla" }, { id: "r", name: "Remo" },
+  ]);
+  return toBlockRoutineOutput(ir, () => "generated");
+}
+
+test("timed targets retain weight and repetitions in visible notes for review", () => {
+  for (const line of ["Sentadilla 3x30 seg 10 kg", "Sentadilla 3x10 10 kg 30 seg"]) {
+    const result = convertLine(line);
+    const exercise = result.plan.days[0].blocks[0].exercises[0];
+    assert.equal(exercise.duration, 30);
+    assert.match(exercise.note, /10 kg/);
+    if (line.includes("3x10")) assert.match(exercise.note, /10 repeticiones/);
+    assert.equal(result.needsCoachReview, true);
+    assert.ok(result.preservedText.includes(exercise.note));
+  }
+});
+
+test("paired prescriptions keep per-exercise loads and reject incompatible rounds", () => {
+  const result = convertLine("Sentadilla 3x10 20 kg + Remo 3x8 30 kg");
+  const block = result.plan.days[0].blocks[0];
+  assert.equal(block.rounds, 3);
+  assert.deepEqual(block.exercises.map(e => [e.exercise_id, e.reps, e.weight_kg, e.note]),
+    [["s", "10", 20, ""], ["r", "8", 30, ""]]);
+  const mixed = convertLine("Sentadilla 3x30 seg + Remo 3x8 30 kg");
+  assert.deepEqual(mixed.plan.days[0].blocks[0].exercises.map(e => e.mode), ["time", "weight"]);
+  for (const line of ["Sentadilla 3x10 + Remo 4x8", "Sentadilla 3x10 + Remo"]) {
+    const blocked = convertLine(line);
+    assert.equal(blocked.plan, null);
+    assert.ok(blocked.preservedText.includes(line));
+  }
+});
+
+test("weight ranges remain intact without picking one endpoint", () => {
+  for (const range of ["20-25 kg", "20,5 – 25 kg", "20 kg a 25 kg"]) {
+    const result = convertLine("Sentadilla 3x10 " + range);
+    const exercise = result.plan.days[0].blocks[0].exercises[0];
+    assert.equal(exercise.weight_kg, null);
+    assert.equal(exercise.note, range);
+    assert.equal(result.needsCoachReview, true);
+  }
+});
