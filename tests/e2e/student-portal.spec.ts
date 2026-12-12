@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import ts from "typescript";
 import { StudentIcon } from "../../src/components/routines/student-icon";
+import { inboxWindow } from "../../src/lib/notifications/inbox-window";
 import { countUnreadNotices } from "../../src/lib/notifications/unread-count";
 import { PasswordChangeForm } from "../../src/components/auth/password-change-form";
 import { StudentEmailChangeForm } from "../../src/components/auth/student-email-change-form";
@@ -102,6 +103,7 @@ const deniedClient = (role: "admin" | "alumno" = "admin") => ({
 
 function loadStudentPage(path: string, role: "admin" | "alumno" = "admin") {
   return loadExport(path, {
+    "@/lib/notifications/inbox-window": { inboxWindow },
     "@/lib/notifications/unread-count": { countUnreadNotices },
     "./mi-rutina.css": {},
     "next/link": { default: link },

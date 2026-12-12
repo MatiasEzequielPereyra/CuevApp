@@ -70,11 +70,14 @@ export function readQuota(snapshot: unknown, today: string): Pick<StudentOvervie
   } catch { return unknown; }
 }
 
-function readRenewalQuota(snapshot: RenewalSnapshot): Pick<StudentOverview, "quota" | "balance" | "dueOn"> {
-  const coverage = { balance: snapshot.balance ?? null, dueOn: snapshot.expires_on ?? null };
+export function readRenewalQuota(snapshot: RenewalSnapshot): Pick<StudentOverview, "quota" | "balance" | "dueOn"> {
+  const coverage = { balance: snapshot.balance ?? null, dueOn: snapshot.expires_on ?? snapshot.first_due_on ?? null };
   if (!snapshot.active) return { ...coverage, quota: "inactive" };
   if (snapshot.state === "review_required") return { ...coverage, quota: "review" };
   if (snapshot.days_remaining != null) return { ...coverage, quota: snapshot.days_remaining < 0 ? "overdue" : "paid" };
+  if (snapshot.first_due_on) {
+    return { ...coverage, quota: snapshot.first_due_on < snapshot.today ? "overdue" : "pending" };
+  }
   return { ...coverage, quota: snapshot.period_id ? "pending" : "missing" };
 }
 

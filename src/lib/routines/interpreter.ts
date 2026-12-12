@@ -199,7 +199,9 @@ export function parseRoutinePrescription(raw: string): RoutinePrescription {
     }
   }
 
-  const weightMatch = remaining.match(/\b(?:con\s*)?(\d+(?:[.,]\d+)?)\s*(kg|kilos?)\b/i);
+  // A range is a coach instruction, never a single target at its upper end.
+  const weightRange = /\d+(?:[.,]\d+)?\s*(?:kg|kilos?)?\s*(?:[-–—−/]|\ba\b)\s*\d+(?:[.,]\d+)?\s*(?:kg|kilos?)\b/i;
+  const weightMatch = weightRange.test(remaining) ? null : remaining.match(/\b(?:con\s*)?(\d+(?:[.,]\d+)?)\s*(kg|kilos?)\b/i);
   if (weightMatch) {
     weight = { value: Number(weightMatch[1]!.replace(",", ".")), unit: "kg" };
     remaining = remaining.replace(weightMatch[0], " ");
