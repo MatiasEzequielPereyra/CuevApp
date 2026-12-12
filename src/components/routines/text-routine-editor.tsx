@@ -155,10 +155,11 @@ export function TextRoutineEditor({ value, mentions, disabled, onChange, label =
   const [creationTrackingMode, setCreationTrackingMode] = useState<"weight" | "time">("weight");
   const [createError, setCreateError] = useState("");
   const recognition = useRef<SpeechRecognitionLike | null>(null);
+  const dictationActive = useRef(false);
   const dictationRange = useRef<{ prefix: string; suffix: string } | null>(null);
   const [dictating, setDictating] = useState(false);
   const [voiceError, setVoiceError] = useState("");
-  useEffect(() => () => { recognition.current?.stop(); recognition.current = null; }, []);
+  useEffect(() => () => { dictationActive.current = false; recognition.current?.stop(); recognition.current = null; }, []);
   function startDictation() {
     if (disabled || creatingExercise || dictating) return;
     const speechWindow = window as Window & { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike };
@@ -178,12 +179,33 @@ export function TextRoutineEditor({ value, mentions, disabled, onChange, label =
       const next = target.prefix + separator + transcript + target.suffix;
       handleChange(next, (target.prefix + separator + transcript).length);
     };
-    instance.onerror = event => { setVoiceError(event.error === "not-allowed" ? "No se concedió permiso para usar el micrófono. Habilitalo en el navegador." : "No pudimos completar el dictado. Podés volver a intentarlo."); setDictating(false); recognition.current = null; };
-    instance.onend = () => { setDictating(false); recognition.current = null; };
+    instance.onerror = event => {
+      if (event.error === "no-speech") return;
+      dictationActive.current = false;
+      setVoiceError(event.error === "not-allowed" || event.error === "service-not-allowed"
+        ? "No se concedió permiso para usar el micrófono. Habilitalo en el navegador."
+        : "No pudimos completar el dictado. Podés volver a intentarlo.");
+      setDictating(false);
+      recognition.current = null;
+    };
+    instance.onend = () => {
+      if (dictationActive.current) {
+        try {
+          instance.start();
+          return;
+        } catch {
+          dictationActive.current = false;
+          setVoiceError("El dictado se interrumpió. Podés volver a iniciarlo; el texto transcripto se conserva.");
+        }
+      }
+      setDictating(false);
+      recognition.current = null;
+    };
     recognition.current = instance;
-    try { instance.start(); setDictating(true); } catch { recognition.current = null; setDictating(false); setVoiceError("No pudimos iniciar el micrófono. Comprobá los permisos del navegador."); }
+    dictationActive.current = true;
+    try { instance.start(); setDictating(true); } catch { dictationActive.current = false; recognition.current = null; setDictating(false); setVoiceError("No pudimos iniciar el micrófono. Comprobá los permisos del navegador."); }
   }
-  function stopDictation() { recognition.current?.stop(); setDictating(false); }
+  function stopDictation() { dictationActive.current = false; recognition.current?.stop(); setDictating(false); }
 
   useLayoutEffect(() => {
     const input = textarea.current;

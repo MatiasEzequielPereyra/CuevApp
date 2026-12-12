@@ -167,6 +167,7 @@ export function RoutineInterpreterPanel({
 
   const request = useRef(0);
   const recognition = useRef<SpeechRecognitionLike | null>(null);
+  const dictationActive = useRef(false);
   const dictationBase = useRef("");
   const [dictating, setDictating] = useState(false);
   const [voiceError, setVoiceError] = useState("");
@@ -177,6 +178,7 @@ export function RoutineInterpreterPanel({
   const [createExerciseError, setCreateExerciseError] = useState("");
 
   useEffect(() => () => {
+    dictationActive.current = false;
     recognition.current?.stop();
     recognition.current = null;
   }, []);
@@ -206,23 +208,36 @@ export function RoutineInterpreterPanel({
       if (transcript) onSourceChange(dictationBase.current + transcript);
     };
     instance.onerror = event => {
-      setVoiceError(event.error === "not-allowed"
+      if (event.error === "no-speech") return;
+      dictationActive.current = false;
+      setVoiceError(event.error === "not-allowed" || event.error === "service-not-allowed"
         ? "No se concedió permiso para usar el micrófono. Habilitalo en el navegador."
-        : event.error === "no-speech"
-          ? "No se detectó voz. Volvé a iniciar el dictado e intentá hablar más cerca del micrófono."
-          : "No pudimos completar el dictado. Podés volver a intentarlo.");
+        : "No pudimos completar el dictado. Podés volver a intentarlo.");
       setDictating(false);
       recognition.current = null;
     };
     instance.onend = () => {
+      if (dictationActive.current) {
+        // Some browsers end a continuous session after a pause. Restart the
+        // same recognizer while the user still has dictation enabled.
+        try {
+          instance.start();
+          return;
+        } catch {
+          dictationActive.current = false;
+          setVoiceError("El dictado se interrumpió. Podés volver a iniciarlo; el texto transcripto se conserva.");
+        }
+      }
       setDictating(false);
       recognition.current = null;
     };
     recognition.current = instance;
+    dictationActive.current = true;
     try {
       instance.start();
       setDictating(true);
     } catch {
+      dictationActive.current = false;
       recognition.current = null;
       setDictating(false);
       setVoiceError("No pudimos iniciar el micrófono. Comprobá los permisos del navegador.");
@@ -230,6 +245,7 @@ export function RoutineInterpreterPanel({
   }
 
   function stopDictation() {
+    dictationActive.current = false;
     recognition.current?.stop();
     setDictating(false);
   }
