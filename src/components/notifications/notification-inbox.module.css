@@ -18,6 +18,12 @@
   gap: .75rem;
 }
 
+.toolbar {
+  display: grid;
+  justify-items: start;
+  gap: .5rem;
+}
+
 .heading h2 {
   margin: 0;
   font-size: 1.2rem;
@@ -75,6 +81,7 @@
   font-size: .82rem;
 }
 
+.toolbar button,
 .footer button {
   min-height: 44px;
   border: 1px solid var(--dash-border);
@@ -87,10 +94,13 @@
   cursor: pointer;
 }
 
+.toolbar button:disabled,
 .footer button:disabled {
-  cursor: wait;
+  cursor: default;
   opacity: .6;
 }
+
+.toolbar button[aria-busy="true"] { cursor: wait; }
 
 .empty,
 .message {

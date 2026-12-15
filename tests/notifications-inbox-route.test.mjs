@@ -4,10 +4,12 @@ import { createNotificationInboxHandlers } from "../src/lib/notifications/inbox-
 
 const origin = "https://cueva.example";
 const notificationId = "be000000-0000-4000-8000-000000000001";
+const owner = "be000000-0000-4000-8000-000000000002";
+const through = "2026-12-11T12:00:00.123456+00:00";
 
 function makeHarness(options = {}) {
   const state = {
-    student: options.student === false ? null : { userId: "user-own" },
+    student: options.student === false ? null : { userId: owner },
     marked: null,
     markResult: options.markResult ?? "updated",
     authCalls: 0,
@@ -20,6 +22,10 @@ function makeHarness(options = {}) {
     },
     markRead: async (student, id) => {
       state.marked = { userId: student.userId, id };
+      return state.markResult;
+    },
+    markAllRead: async (student, through) => {
+      state.marked = { userId: student.userId, through };
       return state.markResult;
     },
   });
@@ -80,7 +86,35 @@ test("marca como leído el identificador solicitado dentro del contexto autentic
   const result = await response.json();
   assert.equal(result.read, true);
   assert.equal(typeof result.readAt, "string");
-  assert.deepEqual(state.marked, { userId: "user-own", id: notificationId });
+  assert.deepEqual(state.marked, { userId: owner, id: notificationId });
+});
+
+test("marca hasta el corte exacto y conserva los microsegundos de Postgres", async () => {
+  const { handlers, state } = makeHarness();
+  const response = await handlers.PATCH(request({ through, owner }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { read: true });
+  assert.deepEqual(state.marked, { userId: owner, through });
+});
+
+test("rechaza lote ambiguo, corte inválido y sesión cambiada", async () => {
+  const { handlers, state } = makeHarness();
+  for (const body of [{ through }, { through: "now", owner }, { through, owner, id: notificationId }]) {
+    assert.equal((await handlers.PATCH(request(body))).status, 400);
+  }
+  assert.equal(state.authCalls, 0);
+  assert.equal((await handlers.PATCH(request({ through, owner: notificationId }))).status, 409);
+  assert.equal(state.marked, null);
+});
+
+test("marca masiva respeta origen, sesión y error de escritura", async () => {
+  const unauthenticated = makeHarness({ student: false });
+  assert.equal((await unauthenticated.handlers.PATCH(request({ through, owner }))).status, 403);
+  assert.equal(unauthenticated.state.marked, null);
+  const failed = makeHarness({ markResult: "error" });
+  assert.equal((await failed.handlers.PATCH(request({ through, owner }, "https://otro.example"))).status, 403);
+  assert.equal(failed.state.authCalls, 0);
+  assert.equal((await failed.handlers.PATCH(request({ through, owner }))).status, 503);
 });
 
 test("no revela avisos ajenos o inexistentes", async () => {
