@@ -544,3 +544,63 @@
   .routine-interpreter-panel { padding: 9px; }
   .routine-interpreter-panel .routine-actions { flex-wrap: wrap; }
 }
+
+.routine-voice-input {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--dash-border);
+  border-radius: 10px;
+  background: var(--dash-bg);
+}
+.routine-voice-input p { margin: 0; color: var(--dash-muted); font-size: .875rem; }
+.routine-voice-input [role="alert"] { color: var(--dash-danger, #b42318); }
+
+.routine-text-editor-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+.routine-text-editor-heading label { margin: 0; }
+.routine-text-editor-heading button {
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.routine-text-editor-heading [role="status"] {
+  color: var(--dash-accent);
+  font-size: .875rem;
+  font-weight: 650;
+}
+.routine-text-editor > [role="alert"] {
+  margin: 0;
+  color: var(--dash-danger, #b42318);
+  font-size: .875rem;
+}
+
+.routine-interpreter-create-exercise {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid var(--dash-border);
+  border-radius: 10px;
+  background: var(--dash-bg);
+}
+.routine-interpreter-create-exercise label {
+  display: grid;
+  gap: 4px;
+  font-size: .875rem;
+  font-weight: 600;
+}
+.routine-interpreter-create-exercise input,
+.routine-interpreter-create-exercise select {
+  min-height: 38px;
+  width: 100%;
+}
+.routine-interpreter-create-exercise [role="alert"] {
+  color: var(--dash-danger, #b42318);
+}

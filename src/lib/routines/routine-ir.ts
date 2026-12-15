@@ -13,42 +13,88 @@ export type RoutineIRExercise = {
   sourceName: string;
   normalizedName: string;
   resolution: ExerciseResolution;
-};
-
-export type RoutineIRProgression = {
-  week: number;
-  sourceText: string;
   prescription: RoutinePrescription;
 };
-
+export type RoutineIRProgression = { week: number; sourceText: string; prescription: RoutinePrescription };
 export type RoutineIREntry = {
-  /** Deterministic within this parse; not a persisted database identifier. */
   key: string;
   kind: "warmup" | "section";
   sectionLabel: string | null;
   sourceText: string;
   exercises: RoutineIRExercise[];
-  /** Shared prescription for the complete entry, including explicit pairings. */
   prescription: RoutinePrescription;
   progressions: RoutineIRProgression[];
   needsCoachReview: boolean;
 };
-
 export type RoutineIRDay = {
   label: string;
   warmup: RoutineIREntry[];
   sections: Array<{ label: string; entries: RoutineIREntry[] }>;
   notes: string[];
 };
-
 export type RoutineIntermediateRepresentation = {
   source: string;
   preamble: string[];
   days: RoutineIRDay[];
-  /** Text kept verbatim for review; it is never silently discarded. */
   unclassifiedText: string[];
   needsCoachReview: boolean;
 };
+
+type CatalogSpan = { start: number; end: number; label: string };
+
+function catalogSpans(raw: string, catalog: readonly RoutineExerciseCandidate[]): CatalogSpan[] {
+  const tokens = [...raw.matchAll(/[\p{L}\p{N}]+/gu)];
+  const labels = catalog.flatMap(candidate => [candidate.name, ...(candidate.aliases ?? [])])
+    .map(label => ({ label, words: normalizeExerciseName(label).split(" ").filter(Boolean) }))
+    .filter(item => item.words.length > 0)
+    .sort((a, b) => b.words.length - a.words.length);
+  const spans: CatalogSpan[] = [];
+  let cursor = 0;
+  while (cursor < tokens.length) {
+    const found = labels.find(item => item.words.every((word, offset) =>
+      normalizeExerciseName(tokens[cursor + offset]?.[0] ?? "") === word));
+    if (!found) { cursor += 1; continue; }
+    const first = tokens[cursor]!;
+    const last = tokens[cursor + found.words.length - 1]!;
+    spans.push({ start: first.index, end: last.index + last[0].length, label: found.label });
+    cursor += found.words.length;
+  }
+  return spans;
+}
+
+function exercisePrefix(instruction: string, catalog: readonly RoutineExerciseCandidate[]) {
+  const normalized = normalizeExerciseName(instruction);
+  const labels = catalog.flatMap(candidate => [candidate.name, ...(candidate.aliases ?? [])])
+    .map(label => ({ label, normalized: normalizeExerciseName(label) }))
+    .filter(item => item.normalized && (
+      normalized === item.normalized || normalized.startsWith(`${item.normalized} `)
+    ))
+    .sort((a, b) => b.normalized.length - a.normalized.length);
+  const selected = labels[0];
+  if (!selected) return { sourceName: instruction.trim(), resolution: resolveExerciseReference(instruction, catalog) };
+  const sourceWords = [...instruction.matchAll(/[\p{L}\p{N}]+/gu)];
+  const count = selected.normalized.split(" ").length;
+  const last = sourceWords[count - 1];
+  const end = last ? last.index + last[0].length : instruction.length;
+  return {
+    sourceName: instruction.slice(0, end).trim(),
+    resolution: resolveExerciseReference(selected.label, catalog),
+  };
+}
+
+function splitExerciseParts(raw: string, catalog: readonly RoutineExerciseCandidate[]) {
+  const spans = catalogSpans(raw, catalog);
+  if (spans.length >= 2) {
+    return spans.map((span, index) => {
+      const end = spans[index + 1]?.start ?? raw.length;
+      return raw.slice(span.start, end).replace(/\s*(?:\by\b|\+)\s*$/i, "").trim();
+    }).filter(Boolean);
+  }
+  const spokenPair = raw.match(/^(.+?\d+\s*[x×]\s*\d+(?:[.,]\d+)?(?:\s*(?:seg(?:undos?)?|s|min(?:utos?)?))?[^\n]*?)\s+\by\b\s+(.+)/i);
+  if (spokenPair) return [spokenPair[1]!.trim(), spokenPair[2]!.trim()];
+  if (/\s+\+\s+/.test(raw)) return raw.split(/\s+\+\s+/).map(part => part.trim()).filter(Boolean);
+  return [raw.trim()];
+}
 
 function buildEntry(
   entry: ParsedRoutine["days"][number]["warmup"][number],
@@ -58,62 +104,50 @@ function buildEntry(
   entryIndex: number,
   catalog: readonly RoutineExerciseCandidate[],
 ): RoutineIREntry {
-  const prescription = parseRoutinePrescription(entry.raw);
-  const exerciseNames = prescription.instructions
-    .split(/\s+\+\s+/)
-    .map(name => name.trim())
-    .filter(Boolean);
-  const exercises = exerciseNames.map(instruction => {
-    // Prefer the longest exact catalog name/alias at the beginning of the
-    // instruction. This allows coach cues after an exercise name without
-    // fuzzy matching or discarding the original instruction text.
-    const normalizedInstruction = normalizeExerciseName(instruction);
-    const prefixes = catalog.flatMap(candidate => [
-      candidate.name,
-      ...(candidate.aliases ?? []),
-    ]).map(label => ({
-      label,
-      normalized: normalizeExerciseName(label),
-    })).filter(item => item.normalized && (
-      normalizedInstruction === item.normalized
-      || normalizedInstruction.startsWith(`${item.normalized} `)
-    )).sort((a, b) => b.normalized.length - a.normalized.length);
-    const selected = prefixes[0];
-    const sourceWords = [...instruction.matchAll(/[\p{L}\p{N}]+/gu)];
-    const matchedWordCount = selected?.normalized.split(" ").length ?? 0;
-    const matchedEnd = matchedWordCount > 0
-      ? (sourceWords[matchedWordCount - 1]?.index ?? -1) + (sourceWords[matchedWordCount - 1]?.[0].length ?? 0)
-      : -1;
-    const sourceName = matchedEnd > 0 ? instruction.slice(0, matchedEnd).trim() : instruction;
-    return {
-      sourceName,
-      normalizedName: normalizeExerciseName(sourceName),
-      resolution: resolveExerciseReference(selected?.label ?? sourceName, catalog),
-    };
-  });
+  const progressionCount = [...entry.raw.matchAll(/\d+\s*[x×]\s*\d+/g)].length;
+  const fullPrescription = parseRoutinePrescription(entry.raw);
+  let exercises: RoutineIRExercise[];
+  if (progressionCount >= 2) {
+    const parsedParts = splitExerciseParts(entry.raw, catalog).map(part => ({
+      prescription: parseRoutinePrescription(part),
+    }));
+    exercises = parsedParts.map(item => {
+      const resolved = exercisePrefix(item.prescription.instructions, catalog);
+      return {
+        sourceName: resolved.sourceName,
+        normalizedName: normalizeExerciseName(resolved.sourceName),
+        resolution: resolved.resolution,
+        prescription: item.prescription,
+      };
+    });
+  } else {
+    const spans = catalogSpans(entry.raw, catalog);
+    const names = spans.length >= 2
+      ? spans.map(span => entry.raw.slice(span.start, span.end).trim())
+      : fullPrescription.instructions.split(/\s+\+\s+/).map(name => name.trim()).filter(Boolean);
+    exercises = names.map(name => {
+      const resolved = exercisePrefix(name, catalog);
+      return {
+        sourceName: resolved.sourceName,
+        normalizedName: normalizeExerciseName(resolved.sourceName),
+        resolution: resolved.resolution,
+        prescription: fullPrescription,
+      };
+    });
+  }
+  const prescription = exercises[0]?.prescription ?? fullPrescription;
   const progressions = entry.progressions.map(progression => ({
     week: progression.week,
     sourceText: progression.raw,
     prescription: parseRoutinePrescription(progression.prescription),
   }));
-
   return {
     key: `day-${dayIndex + 1}:${kind}:${sectionLabel ?? "none"}:${entryIndex + 1}`,
-    kind,
-    sectionLabel,
-    sourceText: entry.raw,
-    exercises,
-    prescription,
-    progressions,
+    kind, sectionLabel, sourceText: entry.raw, exercises, prescription, progressions,
     needsCoachReview: exercises.some(exercise => exercise.resolution.status !== "matched"),
   };
 }
 
-/**
- * Builds the shared, format-neutral representation used by future free-text
- * and block adapters. It does not create exercises, guess catalog matches,
- * rewrite source text, or save anything.
- */
 export function parseRoutineIntermediateRepresentation(
   source: string,
   catalog: readonly RoutineExerciseCandidate[],
@@ -134,10 +168,7 @@ export function parseRoutineIntermediateRepresentation(
     [...day.warmup, ...day.sections.flatMap(section => section.entries)]
       .some(entry => entry.needsCoachReview));
   return {
-    source: parsed.source,
-    preamble: [...parsed.preamble],
-    days,
-    unclassifiedText,
+    source: parsed.source, preamble: [...parsed.preamble], days, unclassifiedText,
     needsCoachReview: hasUnresolvedExercise || unclassifiedText.length > 0,
   };
 }

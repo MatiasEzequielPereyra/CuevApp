@@ -93,7 +93,7 @@ export function resolveExerciseReference(
 }
 
 function isDayHeading(line: string): boolean {
-  return /^d[ií]a\s+\d+\b/i.test(line.trim());
+  return /^d[ií]a\s+(?:\d+|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\b/i.test(line.trim());
 }
 
 function isWarmupLine(line: string): boolean {
@@ -109,9 +109,19 @@ function readWarmupContent(line: string): string {
 }
 
 function readSectionHeading(line: string): { label: string; content: string } | null {
-  const match = line.trim().match(/^([A-Z])\s*[.)\-:]\s*(.*)$/i);
-  if (!match) return null;
-  return { label: match[1]!.toUpperCase(), content: match[2]!.trim() };
+  const value = line.trim();
+  const patterns: Array<{ expression: RegExp; label: (match: RegExpMatchArray) => string; content: (match: RegExpMatchArray) => string }> = [
+    { expression: /^([A-Z])\s*[.)\-:]\s*(.*)$/i, label: match => match[1]!.toUpperCase(), content: match => match[2]!.trim() },
+    { expression: /^(\d+)\s*[.)\-:]\s*(.*)$/i, label: match => match[1]!, content: match => match[2]!.trim() },
+    { expression: /^(Bloque\s+(?:[A-Z]|\d+))\s*[.)\-:]?\s*(.*)$/i, label: match => match[1]!.replace(/\s+/g, " "), content: match => match[2]!.trim() },
+    { expression: /^([A-Z]|\d+)\s+(.+)$/i, label: match => match[1]!.toUpperCase(), content: match => match[2]!.trim() },
+    { expression: /^([A-Z]|\d+)$/i, label: match => match[1]!.toUpperCase(), content: () => "" },
+  ];
+  for (const pattern of patterns) {
+    const match = value.match(pattern.expression);
+    if (match) return { label: pattern.label(match), content: pattern.content(match) };
+  }
+  return null;
 }
 
 function parseProgression(line: string): RoutineProgressionLine | null {
@@ -228,9 +238,23 @@ export function parseRoutinePrescription(raw: string): RoutinePrescription {
 }
 
 /**
+ * Restores structural line breaks when speech recognition returns a complete
+ * routine as one paragraph. It only splits explicit day/block markers.
+ */
+export function normalizeRoutineTextLayout(source: string): string {
+  return source
+    .replace(/[ \t]+(?=D[ií]a\s+(?:\d+|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\b)/gi, "\n")
+    .replace(/(^|\n)(D[ií]a\s+(?:\d+|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez))[ \t]+(?=\S)/gi, "$1$2\n")
+    .replace(/([^\n])[ \t]+(?=(?:[A-Z]\s*[.)\-:]|\d+\s*[.)\-:]|[Bb][Ll][Oo][Qq][Uu][Ee]\s+(?:[A-Z]|\d+))[ \t]+)/g, "$1\n")
+    .replace(/^(?:([A-C])|(\d+)|([Bb][Ll][Oo][Qq][Uu][Ee]\s+(?:[A-Z]|\d+)))(?:[ \t]+(.+))?$/gm,
+      (_line, letter: string | undefined, number: string | undefined, namedBlock: string | undefined, rest: string | undefined) =>
+        (letter ?? number ?? namedBlock) + "." + (rest ? " " + rest.trim() : ""));
+}
+
+/**
  * Parses only the outer routine structure. Prescription extraction and catalog
  * matching are independent primitives; adapters are intentionally out of scope.
- * The original lines and source are preserved so callers can always review.
+ * The original source is preserved; normalized line breaks are used only for structure.
  */
 export function parseRoutineStructure(source: string): ParsedRoutine {
   const result: ParsedRoutine = { days: [], preamble: [], source };
@@ -258,7 +282,7 @@ export function parseRoutineStructure(source: string): ParsedRoutine {
     lastEntry.current = entry;
   };
 
-  for (const originalLine of source.split(/\r?\n/)) {
+  for (const originalLine of normalizeRoutineTextLayout(source).split(/\r?\n/)) {
     const line = originalLine.trim();
     if (!line) continue;
 
